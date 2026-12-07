@@ -1,5 +1,6 @@
 /* Abre sempre a cópia guardada (rápido e sem internet) e atualiza-a por trás:
-   uma versão nova aparece na abertura seguinte. */
+   uma versão nova aparece na abertura seguinte, ou logo, se se tocar no aviso.
+   Os pedidos do aviso levam "?" e vão sempre à internet. */
 const PREFIXO = 'oficina-';
 const CACHE = PREFIXO + 'v1';
 const FICHEIROS = ['manifest.webmanifest', 'icone/icon-180.png', 'icone/icon-512.png', 'icone/favicon-32.png'];
@@ -23,6 +24,7 @@ self.addEventListener('activate', (ev) => {
 self.addEventListener('fetch', (ev) => {
   const req = ev.request;
   if (req.method !== 'GET' || !req.url.startsWith(self.registration.scope)) return;
+  if (req.mode !== 'navigate' && new URL(req.url).search) return;
   const chave = req.mode === 'navigate' ? self.registration.scope : req.url;
   const rede = fetch(chave, { cache: 'no-cache' }).then(async (r) => {
     if (r.ok) await (await caches.open(CACHE)).put(chave, r.clone());

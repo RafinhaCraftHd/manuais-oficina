@@ -244,7 +244,19 @@ ol.how li::before{content:counter(h);flex:0 0 26px;height:26px;border-radius:13p
   border-radius:14px;padding:10px 16px;font-size:15px;max-width:min(92vw,420px);text-align:center;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
 #toast.on{opacity:1}
 @media (max-width:380px){.tiles{grid-template-columns:repeat(2,1fr)}.stepno{font-size:52px}}
-@media (prefers-reduced-motion: reduce){#toast{transition:none}}
+/* aviso de projeto ou versão nova, como uma notificação do iPhone */
+#aviso{position:fixed;top:calc(8px + env(safe-area-inset-top));left:0;right:0;margin:0 auto;width:min(calc(100% - 16px),460px);z-index:10;display:flex;align-items:center;
+  background:var(--card);border:.5px solid var(--sep);border-radius:22px;box-shadow:0 10px 34px rgba(0,0,0,.24);transform:translateY(calc(-100% - 70px - env(safe-area-inset-top)));visibility:hidden;transition:transform .45s cubic-bezier(.2,.9,.3,1),visibility .45s}
+#aviso.on{transform:none;visibility:visible}
+#aviso button{font:inherit;color:inherit;background:none;border:0;margin:0;cursor:pointer}
+#aviso button:active{opacity:.6}
+.av-go{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:12px 0 12px 14px;text-align:left}
+.av-go img{width:42px;height:42px;border-radius:10px;flex:none}
+.av-go b,.av-go small{display:block}
+.av-go b{font-size:16px;line-height:1.25}
+.av-go small{font-size:14px;line-height:1.3;color:var(--ink2);margin-top:2px}
+#aviso .av-x{flex:none;width:48px;height:56px;color:var(--ink2);display:grid;place-items:center}
+@media (prefers-reduced-motion: reduce){#toast,#aviso{transition:none}}
 </style>
 </head>
 <body>
@@ -258,6 +270,7 @@ ol.how li::before{content:counter(h);flex:0 0 26px;height:26px;border-radius:13p
 </svg>
 <div id="app"></div>
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="aviso" role="status" aria-live="polite"></div>
 <input type="file" id="foto" accept="image/*" hidden>
 
 <script>
@@ -1489,6 +1502,59 @@ window.addEventListener('beforeinstallprompt',function(ev){ev.preventDefault();i
 window.addEventListener('appinstalled',function(){instEv=null;render(true);});
 render(false);
 abrirFotos();
+/* aviso de projeto ou versão nova. prepara-site.sh troca 'local' pela versão e escreve versao.json */
+var VERSAO='62d561af29e8',avFn=null,avFora='',avT=0,VISTOS='oficina.vistos';
+function avisar(t,s,fn,fechar){
+  var a=document.getElementById('aviso');avFn={ir:fn,fechar:fechar};
+  a.innerHTML='<button class="av-go" type="button"><img src="icone/icon-180.png" alt=""><span><b></b><small></small></span></button><button class="av-x" type="button" aria-label="Fechar aviso"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>';
+  a.querySelector('b').textContent=t;a.querySelector('small').textContent=s;a.offsetWidth;a.classList.add('on');
+}
+function tituloNovos(l){return l.length===1?'Novo projeto':l.length+' projetos novos';}
+function nomes(l){return l.map(function(p){return p.titulo;}).join(', ')+'. ';}
+document.getElementById('aviso').addEventListener('click',function(ev){
+  var b=ev.target.closest('button');if(!b||!avFn)return;
+  var f=avFn;avFn=null;
+  if(b.className==='av-x'){this.classList.remove('on');f.fechar();}else f.ir(this);
+});
+/* a versão nova já entrou sozinha: mostra os projetos que ainda não foram vistos */
+function avisarVistos(){
+  var ids=PROJETOS.map(function(p){return p.id;}),v=null;
+  var guarda=function(){try{localStorage.setItem(VISTOS,JSON.stringify(ids));}catch(x){}};
+  try{v=JSON.parse(localStorage.getItem(VISTOS));}catch(x){}
+  if(!Array.isArray(v)){guarda();return;}
+  var l=PROJETOS.filter(function(p){return v.indexOf(p.id)<0;});if(!l.length)return;
+  avisar(tituloNovos(l),nomes(l)+(l.length>1?'Toca para ver.':'Toca para abrir o manual.'),function(a){a.classList.remove('on');guarda();location.hash=l.length===1?'#'+l[0].id:'#projetos';},guarda);
+}
+/* há uma versão nova na internet: ao tocar, guarda-a e abre-a */
+function verVersao(){
+  if(VERSAO==='local'||Date.now()-avT<60000)return;
+  avT=Date.now();
+  fetch('versao.json?t='+avT,{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.json();}).then(function(n){
+    if(!n.v||n.v===VERSAO||n.v===avFora)return;
+    var l=n.projetos.filter(function(p){return !projeto(p.id);});
+    avisar(l.length?tituloNovos(l):'Versão nova da app',(l.length?nomes(l):'')+'Toca para atualizar.',function(a){atualizar(a,n,l);},function(){avFora=n.v;});
+  }).catch(function(){avT=0;});
+}
+function atualizar(a,n,l){
+  a.querySelector('small').textContent='A atualizar…';
+  fetch('./?v='+n.v,{cache:'no-store'}).then(function(r){
+    if(!r.ok)throw 0;
+    return r.text().then(function(t){
+      if(t.indexOf("VERSAO='"+n.v+"'")<0)throw 0;
+      return 'caches' in window?caches.open('oficina-v1').then(function(c){return c.put(new URL('./',location.href).href,new Response(t,{headers:{'Content-Type':'text/html; charset=utf-8'}}));}):0;
+    });
+  }).then(function(){
+    if(l.length){
+      try{var v=JSON.parse(localStorage.getItem(VISTOS))||[];localStorage.setItem(VISTOS,JSON.stringify(v.concat(l.map(function(p){return p.id;}))));}catch(x){}
+      history.replaceState(null,'',l.length===1?'#'+l[0].id:'#projetos');
+    }
+    location.reload();
+  }).catch(function(){a.classList.remove('on');avT=0;toast('Não consegui atualizar. Vê se tens internet e tenta outra vez.');});
+}
+avisarVistos();
+verVersao();
+document.addEventListener('visibilitychange',function(){if(!document.hidden)verVersao();});
+window.addEventListener('online',verVersao);
 if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('sw.js').catch(function(){});
 </script>
 </body>
