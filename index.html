@@ -396,7 +396,9 @@ function prep(s0){
     for(var i=0;i<f.length;i++){var a=f[i],b=f[(i+1)%f.length];nx+=(a[1]-b[1])*(a[2]+b[2]);ny+=(a[2]-b[2])*(a[0]+b[0]);nz+=(a[0]-b[0])*(a[1]+b[1]);c[0]+=a[0];c[1]+=a[1];c[2]+=a[2];}
     var l=Math.hypot(nx,ny,nz)||1,N=[nx/l,ny/l,nz/l];c=[c[0]/f.length,c[1]/f.length,c[2]/f.length];
     if(dot(N,[c[0]-C[0],c[1]-C[1],c[2]-C[2]])<0)N=[-N[0],-N[1],-N[2]];
-    return {p:f,n:N,c:c,soft:idx>=2&&idx<2+(s.soft||0)};
+    var o={p:f,n:N,c:c,soft:idx>=2&&idx<2+(s.soft||0)},h=s.sem&&s.sem[idx]; /* sem: faces (true) ou arestas [índices] que não se desenham */
+    if(h===true)o.hid=true;else if(h)o.e=f.map(function(_,i){return h.indexOf(i)<0;});
+    return o;
   };
   s.f=s.F.map(mk);s.t=(s.T===s.F)?s.f:s.T.map(mk);s.v=[];s.T.forEach(function(f){f.forEach(function(p){s.v.push(p);});});
   return s;
@@ -544,6 +546,7 @@ function iso(sc){
     ct2+=L(a2,b2)+L([a2[0]-t[0],a2[1]-t[1]],[a2[0]+t[0],a2[1]+t[1]])+L([b2[0]-t[0],b2[1]-t[1]],[b2[0]+t[0],b2[1]+t[1]])+'<text class="ctt" style="font-size:'+13*z+'px" x="'+(v?mx+7*z:mx).toFixed(1)+'" y="'+(v?my+4.5*z:my+15*z).toFixed(1)+'"'+(v?'':' text-anchor="middle"')+'>'+q.t+'</text>';
     grow(a2);grow(b2);grow(v?[mx+32*z,my]:[mx,my+18*z]);
   });
+  if(sc.pe)Y1+=(Y1-Y0)*sc.pe; /* espaço por baixo, para peças altas não ficarem atrás do botão da capa */
   var w=X1-X0,h=Y1-Y0,pad=Math.max(w,h)*.04;
   var k=(w+2*pad)/360,ov='';
   (sc.arrows||[]).forEach(function(ar){
@@ -1142,6 +1145,228 @@ var BCO=(function(){
     rachou:'Sobram 4 tábuas: 1 longa larga, 2 estreitas e 1 curta. As peças D, E, F, G e H são pequenas e saem bem de bocados.'};
 })();
 
+/* ============================================================
+   3F. CANDEEIRO DE TACOS (mm; X largura com 0 ao meio, Y fundo, Z altura)
+   Dois tacos e uma tábua ao alto em C. O cabo entra pelo rasgo aberto no topo da tábua
+   ============================================================ */
+function redondo(x,y,ps,o){ /* sólido de revolução convexo: ps=[[raio,z],...] de baixo para cima, sem arestas nos lados */
+  var n=16,an=ps.map(function(p){var r=[];for(var i=0;i<n;i++){var a=(i+.5)*2*Math.PI/n;r.push([x+p[0]*Math.cos(a),y+p[0]*Math.sin(a),p[1]]);}return r;}),F=[an[0],an[an.length-1]];
+  for(var k=0;k<an.length-1;k++)for(var i=0;i<n;i++){var j=(i+1)%n;F.push([an[k][i],an[k][j],an[k+1][j],an[k+1][i]]);}
+  var s=Object.assign({soft:F.length-2},o||{});s.F=s.T=F;return s;
+}
+function disco(x,z,r,y0,y1,c){var p=[];for(var i=0;i<16;i++){var a=(i+.5)*Math.PI/8;p.push([x+r*Math.cos(a),z+r*Math.sin(a)]);}return solid(p,y0,y1,{col:c,soft:16});} /* furo ou cabeça de parafuso numa face virada para Y */
+function esquema(solidos,cam,cotas,cz,leg){return '<figure class="stage">'+iso({solids:solidos,cam:cam,cotas:cotas,cz:cz})+'<figcaption>'+leg+'</figcaption></figure>';}
+var LUZ=(function(){
+  var H=460,ZT=H-78,ZR=H-90; /* H: topo; ZT: face de baixo do taco de cima; ZR: fundo do rasgo */
+  var esc=[78,92,100],ma=[231,190,130],fin={_:esc,P:ma};
+  var tipo={E:{n:'Bocado estreito',d:'pelo menos 480 × 100 × 22',L:480,W:100,c:[150,206,190]},L:{n:'Bocado largo',d:'pelo menos 210 × 145 × 22',L:210,W:145,c:[244,196,104]},TA:{n:'Taco',d:'145 × 100 × 78',L:145,W:100,c:[190,176,162]}};
+  var parts={
+    A:{n:'Tábua ao alto',dim:'460 × 100, com um rasgo de 90 × 10',q:1,src:'E',l:460,w:100,poly:[[0,0],[460,0],[460,45],[370,45],[370,55],[460,55],[460,100],[0,100]],uso:'Une os dois tacos. O cabo passa pelo rasgo.'},
+    B:{n:'Base',dim:'200 × 145',q:1,src:'L',l:200,w:145,uso:'Alarga o pé para o candeeiro não tombar de lado'},
+    P:{n:'Taco',dim:'145 × 100 × 78, sem cortes',q:2,src:'TA',l:145,w:100,uso:'Um em baixo e outro em cima. Escolhe os mais bonitos.'}
+  };
+  var pat={
+    A1:{b:'E',t:'Corta a 460.',pcs:[['A',R(0,460,100)]],waste:[R(460,480,100)],cuts:[[460,0,460,100]],top:[[0,460,'460']]},
+    A2:{b:'E',t:'Na mesma tábua, risca na ponta de cima duas linhas a 45 mm de cada borda: ficam 10 mm entre elas. Fura com a broca de 10 mm, com o centro a 85 mm da ponta. Depois corta as duas linhas, da ponta até ao furo.',pcs:[['A',R(0,460,100)]],waste:[R(370,460,0).map(function(p,i){return [p[0],i<2?45:55];})],cuts:[[460,45,370,45,0,1],[460,55,370,55,0,1],[370,45,370,55,0,1]],top:[[0,370,'370'],[370,460,'90']]},
+    B:{b:'L',t:'Corta a 200.',pcs:[['B',R(0,200,145)]],waste:[R(200,210,145)],cuts:[[200,0,200,145]],top:[[0,200,'200']]}
+  };
+  var lotes=[{lead:'São só dois bocados de tábua. Os tacos ficam inteiros. Marca cada corte quando o fizeres.',tip:['Porquê um rasgo e não um furo','A ficha não passa por um furo pequeno. Com o rasgo aberto, o cabo entra de lado e não tens de desmontar nada elétrico.'],cuts:[['A1',1],['A2',1],['B',1]],outT:'Destes bocados saem',out:[['A',1],['B',1]],res:'Qualquer sobra de longa estreita dá a A. A B sai de uma sobra de longa larga ou de curta.'}];
+  /* sólidos */
+  function tacoB(){return [box(-50,50,0,145,22,100,{tag:'P'})];}
+  function tacoC(){return [box(-50,50,0,145,ZT,H,{tag:'P'})];}
+  function base(){return [box(-100,100,0,145,0,22,{tag:'B'})];}
+  function alto(){ /* uma só tábua, desenhada em três caixas sem costuras por causa do rasgo */
+    var cima={0:[0],1:[0],2:true,3:[3],5:[1]};
+    return [box(-50,50,145,167,0,ZR,{tag:'A',sem:{0:[2],1:[2],3:[1],4:[0,1,2,3],5:[3]}}),box(-50,-5,145,167,ZR,H,{tag:'A',sem:cima}),box(5,50,145,167,ZR,H,{tag:'A',sem:cima})];
+  }
+  var tudo=function(){return base().concat(tacoB(),alto(),tacoC());};
+  var CB={col:[168,52,44]},CZ={col:[96,100,108]},PR={col:[44,46,52]};
+  function luz(){ /* lâmpada, casquilho e o troço do cabo até ao taco */
+    var g=[],i,a;for(i=-7;i<=7;i++){a=i*Math.PI/18;g.push([47.5*Math.cos(a),217.5+47.5*Math.sin(a)]);}
+    return [redondo(0,72,g,{col:[255,226,150]}),redondo(0,72,[[16.2,262.2],[16.2,282]],{col:[255,226,150]}),redondo(0,72,[[21,282],[21,335],[12,345]],PR),box(-3,3,69,75,345,ZT-6,CB)];
+  }
+  function cabo(){return [box(-3,3,69,173,ZT-6,ZT,CB),box(-3,3,167,173,6,ZT-6,CB),box(-3,3,167,235,0,6,CB)];}
+  function abr(){return [box(3,17,82,92,ZT-4,ZT,CZ),box(3,17,126,136,ZT-4,ZT,CZ),box(3,17,167,171,300,310,CZ),box(3,17,167,171,50,60,CZ)];}
+  function par(x,z,y){return disco(x,z,5,y,y+.5,[150,152,158]);}
+  function cabs(zs){var o=[];zs.forEach(function(z){o.push(par(-30,z,167),par(30,z,167));});return o;}
+  var ZB=[42,80],ZC=[ZT+20,ZT+58];
+  function pronto(){return paint(tudo(),'fin').concat(cabs(ZB.concat(ZC)),cabo(),abr(),luz());}
+  var cenas={
+    hero:function(){return {solids:pronto(),cam:[32,16],turn:true,pe:.2};},
+    mat:function(){return {solids:paint([box(-240,240,0,100,0,22,{tag:'A'}),box(-240,-30,150,295,0,22,{tag:'B'}),box(0,100,150,295,0,78,{tag:'P'}),box(130,230,150,295,0,78,{tag:'P'})],'new'),cam:[28,32],turn:true};},
+    l1:function(){return scene(paint(base(),'new'),[[paint(tacoB(),'new'),[0,0,90]]],{cam:[30,24]});},
+    l2:function(){return scene(paint(base().concat(tacoB()),'old'),[[paint(alto(),'new'),[0,130,0]]],{cam:[128,20]});},
+    l3:function(){return scene(paint(base().concat(tacoB(),alto()),'old').concat(cabs(ZB)),[[paint(tacoC(),'new'),[0,-150,0]]],{cam:[38,18]});},
+    l4:function(){return {solids:paint(tudo(),'fin').concat(cabs(ZB.concat(ZC))),cam:[32,16],turn:true};},
+    l5:function(){var s=scene(paint(tudo(),'old').concat(cabs(ZB.concat(ZC)),cabo(),abr()),[],{cam:[38,10]});s.solids=s.solids.concat(luz());return s;},
+    l5b:function(){var s=cenas.l5();s.cam=[150,16];return s;}
+  };
+  function parafA(){
+    var v=[167,460],o=paint(alto(),'new');[ZB,ZC].forEach(function(l){l.forEach(function(z){[-30,30].forEach(function(x){o.push(disco(x,z,4.5,v[0],v[0]+.5,[190,40,32]));});});});
+    return esquema(o,[180,0],[{a:[-50,167,0],b:[-50,167,42],t:'42',o:[16,0]},{a:[-50,167,42],b:[-50,167,80],t:'38',o:[16,0]},{a:[-50,167,H-58],b:[-50,167,H-20],t:'38',o:[16,0]},{a:[-50,167,H-20],b:[-50,167,H],t:'20',o:[16,0]},{a:[50,167,0],b:[30,167,0],t:'20',o:[0,14]},{a:[30,167,0],b:[-30,167,0],t:'60',o:[0,14]}],1.35,'A tábua A vista de trás. A vermelho: os 8 furos.');
+  }
+  var pages=[
+    {id:'prep',g:'Preparar',t:'Antes de começar',s:'Medidas, ferramentas e o kit elétrico',tipo:'prep'},
+    {id:'mat',g:'Preparar',t:'Preparar os tacos',s:'Tirar pregos e lixar',tipo:'mat'},
+    {id:'cortes',g:'Cortar',t:'Dois bocados de tábua',s:'2 peças e um rasgo',tipo:'cortes',pal:0},
+    {id:'pecas',g:'Conferir',t:'Todas as peças',s:'2 de tábua e 2 tacos',tipo:'pecas'},
+    {id:'m1',g:'Montar',t:'Taco na base',s:'Aparafusado por baixo',tipo:'passo',n:1,sc:'l1',
+     need:[['B',1],['P',1]],fix:['4 parafusos 5×70','Cola de madeira','Broca de 3,5 mm'],
+     how:['Pousa o taco deitado em cima da base: o lado de 145 do taco fica com o lado de 145 da base. Sobram 50 mm de cada lado.','Risca o contorno do taco, tira-o e fura a base: 4 furos, a 70 mm de cada ponta, a 30 e a 80 mm da borda da frente.','Passa cola, volta a pôr o taco no sítio e aperta com grampos.','Vira tudo ao contrário. Pré-fura o taco pelos mesmos furos, com a broca de 3,5 mm, e aparafusa por baixo.','Enterra bem as cabeças, para não riscarem a mesa.'],
+     tip:'Os furos ficam mais para a frente de propósito. Atrás vão entrar os parafusos da tábua A, e assim não se encontram.'},
+    {id:'m2',g:'Montar',t:'Tábua ao alto',s:'Encostada atrás do taco',tipo:'passo',n:2,sc:'l2',extra:parafA,
+     need:[['A',1],['*Base com taco',1,'do passo 1']],fix:['4 parafusos 5×70','Cola de madeira','Broca de 3,5 mm'],
+     how:['Marca na tábua A os 8 furos do esquema e faz já os 8 com a broca de 3,5 mm. Os de cima são para o passo 3.','Encosta a A atrás do taco, com o rasgo para cima e a ponta de baixo apoiada na mesa. Fica à face do taco dos dois lados.','Cola o taco, aperta com um grampo e confirma com o esquadro que está a direito.','Pré-fura o taco pelos 4 furos de baixo e aparafusa.']},
+    {id:'m3',g:'Montar',t:'Taco de cima',s:'À face do topo',tipo:'passo',n:3,sc:'l3',
+     need:[['P',1],['*Base com a tábua',1,'do passo 2']],fix:['4 parafusos 5×70','Cola de madeira','Broca de 3,5 mm'],
+     how:['Encosta o segundo taco à frente da tábua A, à face do topo e dos lados. Um calço de 282 mm entre os dois tacos segura-o à altura certa.','Por baixo do taco têm de ficar 12 mm de rasgo à vista. É por aí que passa o cabo.','Cola só dos lados, sem encher o rasgo, e aperta com um grampo.','Pré-fura pelos 4 furos de cima e aparafusa por trás.'],
+     tip:'Sem calço, deita o candeeiro de costas na mesa e mede 282 mm dos dois lados antes de apertar.'},
+    {id:'m4',g:'Montar',t:'Lixar e proteger',s:'Antes de pôr o cabo',tipo:'passo',n:4,sc:'l4',
+     need:[['*Corpo montado',1,'do passo 3']],fix:['Lixa 120 e 180','Óleo, cera ou verniz de base aquosa'],
+     how:['Lixa tudo com grão 120 e depois 180. Arredonda as arestas do rasgo, para não cortarem o cabo.','Para duas cores como no desenho, pinta a tábua e a base e deixa os tacos em madeira.','Dá 2 demãos finas de acabamento. Os panos com óleo podem incendiar-se sozinhos: seca-os abertos, ao ar livre.','Espera até secar por completo. Só depois passas ao cabo.'],
+     tip:'Protege as zonas de madeira com fita de pintor antes de pintares.'},
+    {id:'m5',g:'Montar',t:'Cabo e lâmpada',s:'O kit entra já montado',tipo:'passo',n:5,sc:'l5',
+     extra:function(){return '<figure class="stage">'+turn('l5b','O candeeiro visto de trás, com o cabo a sair pelo rasgo.')+'<figcaption>Por trás: o cabo sai pelo rasgo e desce ao meio.</figcaption></figure>';},
+     need:[['*Corpo acabado',1,'do passo 4'],['*Kit de suspensão',1,'com ficha e interruptor'],['*Lâmpada LED',1,'globo de 95 mm']],fix:['4 abraçadeiras de cabo','Parafusos 3,5×16'],
+     how:['Com a ficha fora da tomada, mete o cabo pelo topo do rasgo e desce-o até ao fundo. O casquilho fica à frente e a ficha atrás.','Enrosca a lâmpada. Puxa o cabo até ela ficar ao meio do taco e a cerca de 7 cm do de baixo.','Prende o cabo por baixo do taco de cima com 2 abraçadeiras: uma a 12 mm de onde o cabo desce e outra perto da tábua.','Atrás, prende o cabo com mais 2 abraçadeiras ao longo da tábua A.','Puxa o cabo com a mão. Não pode escorregar nem ficar esmagado.'],
+     tip:'Os parafusos vão na orelha da abraçadeira, ao lado do cabo, nunca através dele. Se o cabo ficar marcado ou cortado, troca o kit.'},
+    {id:'vistas',g:'Acabar',t:'Vistas e medidas finais',s:'Frente e lado',tipo:'vistas'},
+    {id:'fim',g:'Acabar',t:'Testar e fotografar',s:'Primeira luz',tipo:'fim'}
+  ];
+  var corpo={
+    prep:function(){return '<p class="lead">Um candeeiro de mesa em forma de C, com dois tacos de palete inteiros e a lâmpada suspensa entre eles.</p><figure class="stage">'+turn('hero','O candeeiro terminado.')+'<figcaption>Arrasta para rodar.</figcaption></figure>'+
+      tilesHtml([['20','largura, cm'],['17','fundo, cm'],['46','altura, cm'],['3 h','mais a secagem']])+
+      '<h2 class="gh">A parte elétrica</h2>'+plainRows([['Compra o kit completo e já montado','Cabo com casquilho E27, interruptor e ficha, com marcação CE. Costuma chamar-se "suspensão com ficha".'],['Não abras nem cortes nada','Nem a ficha, nem o casquilho, nem o cabo. O desenho foi feito para não ser preciso.'],['Só lâmpada LED, até 8 W','As antigas e as de halogéneo aquecem demais tão perto da madeira.']])+
+      '<h2 class="gh">Madeira</h2>'+plainRows([['Tacos de 145 × 100 × 78','De madeira maciça. Os de aglomerado desfazem-se ao lixar.','2'],['Bocado estreito','Pelo menos 480 × 100, com 22 de espessura.','1'],['Bocado largo','Pelo menos 210 × 145, com 22 de espessura.','1'],['Só com carimbo HT','Sem manchas nem cheiro a químico: vai para dentro de casa.']])+
+      '<h2 class="gh">Ferramentas</h2>'+plainRows([['Tico-tico','Lâmina fina de madeira.'],['Aparafusadora','Com brocas de 3,5 mm e de 10 mm.'],['Lixadora','Lixa de grão 80, 120 e 180.'],['Alicate, martelo e punção','Para os pregos dos tacos.'],['Esquadro, régua, lápis e 2 grampos','']])+
+      '<h2 class="gh">Compras</h2>'+plainRows([['Kit de suspensão E27 com ficha','Com pelo menos 2,5 m de cabo. O vermelho do desenho é só uma ideia.','1'],['Lâmpada LED de globo, 95 mm','Luz quente, 2200 a 2700 K.','1'],['Parafusos 5×70','De cabeça de embeber.','12'],['Abraçadeiras de cabo de aparafusar','Em plástico, da grossura do cabo.','4'],['Parafusos 3,5×16','Para as abraçadeiras.','4'],['Cola de madeira','','1'],['Feltros autocolantes','Para baixo.','5']]);},
+    mat:function(){return '<p class="lead">É aqui que se ganha o bom aspeto. Os tacos ficam à vista por todos os lados.</p><figure class="stage">'+turn('mat','O material: dois bocados de tábua e dois tacos.')+'<figcaption>Verde: bocado estreito. Amarelo: bocado largo. Cinzento: tacos.</figcaption></figure>'+
+      '<ol class="how"><li>Escolhe dois tacos inteiros, sem rachas fundas, e o mais iguais possível.</li><li>Tira os pregos com o alicate. Os que não saem, corta-os rente e enterra-os 3 mm com o punção.</li><li>Passa a mão e um íman por todas as faces. Um prego esquecido rasga a lixa e estraga a broca.</li><li>Lixa com grão 80 até a madeira ficar clara. Deixa os buracos dos pregos: fazem parte da história da peça.</li><li>Decide qual é a face da frente de cada taco e marca a de trás a lápis.</li></ol>'+
+      '<div class="tip"><b>Os teus tacos têm outra medida?</b>Serve, desde que os dois sejam iguais. Corta a tábua A com a largura dos tacos e mantém os 282 mm entre eles.</div>';},
+    vistas:function(){return '<p class="lead">Medidas em milímetros, para conferires o que montaste.</p>'+vistasHtml(tudo,[
+      ['Frente',[0,0],[{a:[-100,0,0],b:[100,0,0],t:200,o:[0,16]},{a:[100,0,100],b:[100,0,ZT],t:282,o:[16,0]},{a:[100,0,0],b:[100,0,H],t:H,o:[74,0]}]],
+      ['Lado',[90,0],[{a:[0,0,0],b:[0,145,0],t:145,o:[0,16]},{a:[0,0,0],b:[0,167,0],t:167,o:[0,52]},{a:[0,167,0],b:[0,167,H],t:H,o:[16,0]}]]],1.5);},
+    fim:function(){return '<p class="lead">Falta confirmar que está firme e acendê-lo.</p><ol class="how"><li>Cola os feltros: 4 por baixo da base e 1 por baixo da tábua A.</li><li>Empurra o candeeiro pelo taco de cima, de lado e para a frente. Tem de voltar ao sítio sem tombar.</li><li>Vê se o cabo está inteiro em toda a volta, sem cortes nem zonas esmagadas.</li><li>Liga-o à tomada e acende-o. Fica ao pé dele na primeira hora.</li><li>Desliga e toca na madeira por cima da lâmpada. Pode estar morna, nunca quente.</li></ol>'+
+      '<div class="tip"><b>Onde não o usar</b>Na rua, na casa de banho ou ao pé de água. Tira sempre a ficha da tomada antes de trocares a lâmpada.</div>'+
+      fotosHtml()+'<h2 class="gh">Para vender</h2>'+plainRows([['Primeiro, a marcação CE','Um candeeiro é um aparelho elétrico. Para o venderes, a marcação CE tem de ser da peça completa: a do kit não chega. Informa-te antes de o pores à venda.'],['Fotografa ao fim do dia','Aceso, numa mesa, com pouca luz à volta.'],['Diz as medidas no anúncio','20 × 17 × 46 cm. Casquilho E27, LED até 8 W.']]);}
+  };
+  return {id:'candeeiro',curto:'Candeeiro',titulo:'Candeeiro de tacos',o:'o candeeiro',d:'do candeeiro',resumo:'2 tacos e 2 bocados · 4 peças · 3 horas',desc:'Candeeiro de mesa em C, com a lâmpada suspensa entre dois tacos de palete. 46 cm de altura.',tiles:[['2','tacos'],['4','peças'],['5','passos'],['3 h','de trabalho']],
+    tipo:tipo,parts:parts,fin:fin,pat:pat,lotes:lotes,pages:pages,cenas:cenas,corpo:corpo,esc:1200/480,escP:.6,inicio:{},tudo:tudo};
+})();
+
+/* ============================================================
+   3G. CASA PARA PÁSSAROS (mm; X largura, Y fundo com 0 na face da frente, Z altura com 0 na borda de baixo da caixa)
+   Só tábua de 145. O encosto passa para baixo e para cima, para pendurar. A lateral esquerda roda em PX,PZ
+   ============================================================ */
+var PAS=(function(){
+  var BX=72.5,BZ=272.5,PX=11,PZ=175,Z0=-60,Z1=370,YF=-48,ma=[231,190,130],te=[84,108,118],fin={_:ma,E:te},PRE=[48,38,30],VM=[190,40,32];
+  var tipo={T72:{n:'Bocado de 72 cm',d:'720 × 145 × 22',L:720,W:145,c:[244,196,104]},T46:{n:'Bocado de 46 cm',d:'460 × 145 × 22',L:460,W:145,c:[150,206,190]},T52:{n:'Bocado de 52 cm',d:'520 × 145 × 22',L:520,W:145,c:[238,160,134]}};
+  var pB=[[0,0],[200,0],[272.5,72.5],[200,145],[0,145]];
+  var parts={
+    A:{n:'Encosto',dim:'430 × 145',q:1,src:'T72',l:430,w:145,uso:'A tábua de trás, por onde se pendura'},
+    B:{n:'Frente',dim:'273 ao bico, 200 nas bordas × 145',q:1,src:'T72',poly:pB,l:272.5,w:145,uso:'Leva o furo de entrada'},
+    C:{n:'Lateral',dim:'200 × 145',q:2,src:'T52',l:200,w:145,uso:'Uma fica fixa, a outra abre para limpar'},
+    D:{n:'Chão',dim:'145 × 101',q:1,src:'T52',l:101,w:145,uso:'Entre as duas laterais, com 4 furos para a água'},
+    E:{n:'Aba do telhado',dim:'215 × 145',q:2,src:'T46',l:215,w:145,uso:'A segunda tapa a borda da primeira'}
+  };
+  var reto=function(b,t,ps){var T=tipo[b],x=0,r={b:b,t:t,pcs:[],waste:[],cuts:[],top:[]};ps.forEach(function(p){var e=x+p[1];r.pcs.push([p[0],R(x,e,T.W)]);r.top.push([x,e,''+p[1]]);r.cuts.push([e,0,e,T.W]);x=e;});r.waste.push(R(x,T.L,T.W));return r;};
+  var pat={
+    AB:{b:'T72',t:'Corta o encosto a 430. Na outra peça, marca 200 nas duas bordas e 273 a meio da largura. Une as marcas: dá um bico a 45° de cada lado. Corta.',pcs:[['A',R(0,430,145)],['B',pB.map(function(p){return [p[0]+430,p[1]];})]],waste:[[[630,0],[720,0],[720,72.5],[702.5,72.5]],[[702.5,72.5],[720,72.5],[720,145],[630,145]]],cuts:[[430,0,430,145],[630,0,702.5,72.5],[630,145,702.5,72.5]],top:[[0,430,'430'],[430,702.5,'273']],bot:[[430,630,'200']]},
+    EE:reto('T46','Duas abas iguais.',[['E',215],['E',215]]),
+    CCD:reto('T52','Duas laterais de 200 e, no fim, o chão de 101. O chão mede a largura da tábua menos duas espessuras: com tábuas de 20, corta a 105.',[['C',200],['C',200],['D',101]])
+  };
+  var lotes=[{lead:'Todas as peças têm a largura da tábua, 145 mm. Só mudam os comprimentos.',tip:['Não tens estes bocados?','Uma longa larga dá os de 72 e de 46, e uma curta dá o de 52. Também podes tirar cada peça de um resto diferente, desde que tenha 145 de largura.'],cuts:[['AB',1],['EE',1],['CCD',1]],outT:'Destes bocados saem',out:[['A',1],['B',1],['C',2],['D',1],['E',2]],res:'Estes bocados quase não deixam sobra. Se tirares o de 52 de uma tábua curta inteira, ficas com mais 28 cm: chega para repetir uma lateral, uma aba ou o chão.'}];
+  /* sólidos */
+  function encosto(){return [box(0,145,167,189,Z0,Z1,{tag:'A'})];}
+  function frente(){return [solid([[0,0],[145,0],[145,200],[BX,BZ],[0,200]],0,22,{tag:'B'})];}
+  function furo(){return [disco(BX,170,16,-.4,0,PRE),disco(BX,170,16,22,22.4,PRE)];}
+  function lat(d){var x=d?123:0;return [box(x,x+22,22,167,0,200,{tag:'C'})];}
+  function chao(){return [box(22,123,22,167,0,22,{tag:'D'})];}
+  function aba(d){ /* s: a descer do bico; a direita vai de 0 a 145, a esquerda de -22 a 123 */
+    var q=d?1:-1,s=d?0:-22,pt=function(a,n){return [BX+q*K2*(a+n),BZ-K2*a+K2*n];};
+    return [solid([pt(s,0),pt(s+145,0),pt(s+145,22),pt(s,22)],YF,167,{tag:'E'})];
+  }
+  function aberta(g,gr){var a=gr*Math.PI/180,c=Math.cos(a),s=Math.sin(a);return g.map(function(b){return xf(b,function(p){var x=p[0]-PX,z=p[2]-PZ;return [PX+x*c+z*s,p[1],PZ-x*s+z*c];});});}
+  var caixa=function(){return encosto().concat(chao(),lat(1),frente());};
+  var tudo=function(){return caixa().concat(lat(0),aba(1),aba(0));};
+  var FF=[[134,60],[134,150],[50,11],[95,11]],FG=[[11,175],[11,33]];
+  function cabF(l){return l.map(function(p){return disco(p[0],p[1],4.5,-.4,0,[150,152,158]);});}
+  var deita=function(s){return xf(s,function(p){return [p[0],p[2],22-p[1]];});};
+  function agua(){return [[42,50],[103,50],[42,139],[103,139]].map(function(p){return xf(disco(p[0],p[1],3.5,22,22.4,PRE),function(q){return [q[0],q[2],q[1]];});});}
+  var cenas={
+    hero:function(){return {solids:paint(tudo(),'fin').concat(furo().slice(0,1),cabF(FF.concat(FG))),cam:[30,14],turn:true,pe:.14};},
+    open:function(){return {solids:paint(caixa().concat(aba(1),aba(0),aberta(lat(0),40)),'fin').concat(furo().slice(0,1),cabF(FF)),cam:[-32,12],turn:true};},
+    mat:function(){return {solids:paint([box(0,720,0,145,0,22,{tag:'A'}),box(0,460,185,330,0,22,{tag:'E'}),box(0,520,370,515,0,22,{tag:'C'})],'new'),cam:[24,34],turn:true};},
+    n1:function(){return {solids:paint(frente().map(deita),'new').concat([deita(furo()[0])],paint(chao(),'new').concat(agua()).map(function(s){return move(s,[165,20,0]);})),badges:[{p:[BX,70,22],t:'B'},{p:[237.5,114.5,22],t:'D'}],cam:[24,40],turn:true};},
+    n2:function(){return scene(paint(encosto(),'new'),[[paint(lat(1),'new'),[60,-130,0]],[paint(chao(),'new'),[-30,-130,0]]],{cam:[-34,20]});},
+    n3:function(){var s=scene(paint(encosto().concat(chao(),lat(1)),'old'),[[paint(frente(),'new'),[0,-170,0]]],{cam:[-34,20]});s.solids=s.solids.concat(furo().map(function(f){return move(f,[0,-170,0]);}));s.badges=[{p:[BX,-170,60],t:'B'}];return s;},
+    n4:function(){return scene(paint(caixa(),'old').concat(furo(),cabF(FF)),[[paint(lat(0),'new'),[-150,0,0]]],{cam:[-40,18]});},
+    n5:function(){return scene(paint(caixa().concat(lat(0)),'old').concat(furo(),cabF(FF.concat(FG))),[[paint(aba(1),'new'),[75,0,75]]],{cam:[30,18]});},
+    n6:function(){return scene(paint(caixa().concat(lat(0),aba(1)),'old').concat(furo(),cabF(FF.concat(FG))),[[paint(aba(0),'new'),[-75,0,75]]],{cam:[-28,18]});}
+  };
+  function esqB(){
+    var o=paint(frente(),'new').concat(furo().slice(0,1));FF.forEach(function(p){o.push(disco(p[0],p[1],4,-.4,0,VM));});FG.forEach(function(p){o.push(disco(p[0],p[1],4,-.4,0,[40,80,170]));});
+    return esquema(o,[0,0],[{a:[0,0,0],b:[BX,0,0],t:'72,5',o:[0,12]},{a:[145,0,0],b:[145,0,170],t:'170',o:[14,0]},{a:[145,0,0],b:[145,0,200],t:'200',o:[56,0]},{a:[BX,0,0],b:[BX,0,BZ],t:'273',o:[170,0]}],1.15,'Frente vista de fora. O furo grande tem 32 mm. A vermelho: parafusos fixos. A azul: os da lateral que abre.');
+  }
+  function esqA(){
+    var f=189,o=paint(encosto(),'new'),v=function(x,z,c){o.push(disco(x,z,4,f,f+.5,c));};
+    FF.forEach(function(p){v(p[0],p[1],VM);});v(11,175,[40,80,170]);[[25,1],[65,1],[25,-1],[65,-1]].forEach(function(e){v(BX+e[1]*K2*(e[0]+11),BZ-K2*e[0]+K2*11,VM);});v(BX,Z0+25,PRE);v(BX,Z1-25,PRE);
+    return esquema(o,[180,0],[{a:[0,f,Z0],b:[0,f,0],t:'60',o:[14,0]},{a:[0,f,0],b:[0,f,200],t:'200',o:[14,0]},{a:[BX,f,Z0],b:[BX,f,BZ],t:'333',o:[148,0]},{a:[145,f,Z0],b:[0,f,Z0],t:'145',o:[0,12]}],1.5,'Encosto visto de trás. A preto: os 2 furos para pendurar, a 25 mm das pontas.');
+  }
+  var pages=[
+    {id:'prep',g:'Preparar',t:'Antes de começar',s:'Para que pássaros, medidas e compras',tipo:'prep'},
+    {id:'mat',g:'Preparar',t:'Escolher a madeira',s:'3 bocados de tábua de 145',tipo:'mat'},
+    {id:'cortes',g:'Cortar',t:'Três bocados de tábua',s:'7 peças, 2 cortes a 45°',tipo:'cortes',pal:0},
+    {id:'pecas',g:'Conferir',t:'Todas as peças',s:'7 peças da mesma largura',tipo:'pecas'},
+    {id:'m1',g:'Montar',t:'Furar a frente e o chão',s:'Entrada de 32 mm e furos para a água',tipo:'passo',n:1,sc:'n1',extra:esqB,
+     need:[['B',1],['D',1]],fix:['Serra-copo ou broca de 32 mm','Brocas de 3, 4,5 e 6 mm'],
+     how:['Marca o centro da entrada na frente B: 170 mm a contar de baixo, ao meio da largura.','Prende a tábua em cima de um resto e fura com 32 mm. O resto evita que a madeira lasque atrás. Lixa a borda do furo.','Marca os furos dos parafusos, todos a 11 mm da borda. Os vermelhos do lado direito ficam a 60 e a 150 mm de baixo, e os azuis a 33 e a 175. Os dois de baixo ficam a 50 mm de cada borda.','Fura os vermelhos com 3 mm e os azuis com 4,5 mm.','No chão D, faz 4 furos de 6 mm, a uns 25 mm dos cantos. É por aí que sai a água.'],
+     tip:'Na face de dentro, por baixo da entrada, faz uns 6 riscos fundos com a serra, atravessados. São os degraus para as crias saírem.'},
+    {id:'m2',g:'Montar',t:'Encosto, lateral e chão',s:'O primeiro canto da caixa',tipo:'passo',n:2,sc:'n2',extra:esqA,
+     need:[['A',1],['C',1],['D',1]],fix:['4 parafusos 4×50','Cola de exterior','Brocas de 3, 4,5 e 6 mm'],
+     how:['No encosto A, risca uma linha a 60 mm da ponta de baixo. Pousa a frente B em cima, com a base nessa linha, e risca o bico à volta. Marca também no encosto os furos dela, menos o azul de baixo.','Faltam 6 furos. Os 4 do telhado ficam 11 mm acima do risco do bico, a 25 e a 65 mm da ponta. Os 2 de pendurar ficam ao meio, a 25 mm de cada topo.','Fura os vermelhos com 3 mm, o azul com 4,5 e os de pendurar com 6.','Cola a lateral C em pé, à face da borda direita (vista de frente) e com a base na linha. 2 parafusos por trás.','Cola o chão D encostado à lateral, também na linha. 2 parafusos por trás.'],
+     tip:'Na borda esquerda ficam 22 mm livres. São para a outra lateral.'},
+    {id:'m3',g:'Montar',t:'Frente',s:'Fecha a caixa',tipo:'passo',n:3,sc:'n3',
+     need:[['B',1],['*Encosto com lateral e chão',1,'do passo 2']],fix:['4 parafusos 4×50','Cola de exterior'],
+     how:['Passa cola na borda da lateral e do chão.','Encosta a frente, à face em baixo e do lado direito.','2 parafusos na lateral e 2 no chão, pelos furos vermelhos.','Confirma que os dois lados da abertura estão paralelos. A outra lateral tem de rodar ali.']},
+    {id:'m4',g:'Montar',t:'Lateral que abre',s:'Roda em dois parafusos',tipo:'passo',n:4,sc:'n4',
+     extra:function(){return '<figure class="stage">'+turn('open','A casa terminada com a lateral aberta.')+'<figcaption>É assim que vai abrir: a parte de baixo sai para fora, cerca de 40°.</figcaption></figure>';},
+     need:[['C',1]],fix:['3 parafusos 4×50','Broca de 3 mm'],
+     how:['Lixa 1 mm de cada borda comprida da lateral, para rodar sem prender.','Mete-a na abertura, sem cola, à face da frente e em baixo.','Pelos dois furos azuis de cima, um na frente e outro no encosto, pré-fura a lateral e aparafusa. Não apertes a fundo: são o eixo.','Puxa a parte de baixo para fora e experimenta. Se prender, lixa mais um pouco.','Fecha e mete o terceiro parafuso no furo azul de baixo, na frente. Tiras só esse quando quiseres limpar.'],
+     tip:'Os dois parafusos do eixo têm de estar à mesma altura: 175 mm a contar da base da caixa. Se não estiverem, a lateral torce e prende.'},
+    {id:'m5',g:'Montar',t:'Primeira aba',s:'Do lado direito',tipo:'passo',n:5,sc:'n5',
+     need:[['E',1]],fix:['4 parafusos 4×50','Cola de exterior','Broca de 3 mm'],
+     how:['Pousa a aba no lado direito. A aresta de baixo fica mesmo no bico, sem o passar, e a ponta de trás encosta ao encosto.','À frente, o telhado avança 48 mm. É o que protege a entrada da chuva.','Risca uma linha a 59 mm da borda da frente. Marca nela 45 e 85 mm a contar do bico.','Cola, pré-fura e aparafusa: 2 por cima, na frente, e 2 por trás, pelos furos do encosto.']},
+    {id:'m6',g:'Montar',t:'Segunda aba',s:'Tapa a borda da primeira',tipo:'passo',n:6,sc:'n6',
+     need:[['E',1]],fix:['6 parafusos 4×50','Cola de exterior','Broca de 3 mm'],
+     how:['Passa cola na borda da primeira aba e na frente. Não ponhas cola na lateral que abre.','Encosta a segunda aba por cima, à face da primeira.','Risca a mesma linha, a 59 mm da frente. Marca 67 e 107 mm a contar da borda de cima.','2 parafusos por cima, na frente, e 2 por trás.','Fecha o cume com 2 parafusos a 11 mm da borda de cima, um a 30 mm e outro a 170 mm da frente.'],
+     tip:'Este beiral fica 2 cm mais curto do que o outro. É o que dá espaço à lateral para abrir.'},
+    {id:'vistas',g:'Acabar',t:'Vistas e medidas finais',s:'Frente e lado',tipo:'vistas'},
+    {id:'fim',g:'Acabar',t:'Proteger, pendurar e fotografar',s:'Pronta antes da primavera',tipo:'fim'}
+  ];
+  var corpo={
+    prep:function(){return '<p class="lead">Uma casa-ninho a sério, com as medidas de que os pássaros precisam e uma lateral que abre para limpar.</p><figure class="stage">'+turn('hero','A casa para pássaros terminada.')+'<figcaption>Arrasta para rodar.</figcaption></figure>'+
+      tilesHtml([['22','largura, cm'],['24','fundo, cm'],['43','altura, cm'],['32','entrada, mm']])+
+      '<h2 class="gh">Para que pássaros</h2>'+plainRows([['Entrada de 32 mm','Serve para chapins e pardais. Com 28 mm, só entram os chapins.'],['Sem poleiro','Os pássaros não precisam dele, e ajuda os predadores a chegar ao ninho.'],['Sem tinta por dentro','Nem à volta do furo. A madeira fica crua.']])+
+      '<h2 class="gh">Madeira</h2>'+plainRows([['3 bocados de tábua de 145','Com 22 mm de espessura: 72, 46 e 52 cm. Uma longa larga e uma curta chegam.','3'],['Só com carimbo HT','Sem manchas nem cheiro a químico. Nunca madeira tratada.']])+
+      '<h2 class="gh">Ferramentas</h2>'+plainRows([['Tico-tico','Lâmina de madeira.'],['Aparafusadora','Com brocas de 3, 4,5 e 6 mm.'],['Serra-copo ou broca plana de 32 mm','Para a entrada.'],['Lixadora','Lixa de grão 80 e 120.'],['Esquadro, régua, lápis e 2 grampos','']])+
+      '<h2 class="gh">Compras</h2>'+plainRows([['Parafusos 4×50 para exterior','Inox ou com proteção contra a ferrugem.','21'],['Parafusos 5×80 para pendurar','Com buchas, se for numa parede.','2'],['Cola de madeira para exterior','Classe D3.','1'],['Lasur de base aquosa','Só para a parte de fora.','0,25 L']]);},
+    mat:function(){return '<p class="lead">Serve quase qualquer resto, desde que tenha a largura certa.</p><figure class="stage">'+turn('mat','Os três bocados de tábua.')+'<figcaption>Amarelo: 72 cm. Verde: 46 cm. Salmão: 52 cm.</figcaption></figure>'+
+      '<ol class="how"><li>Escolhe bocados sem rachas. As rachas deixam entrar água e vento.</li><li>Tira os pregos e as farpas.</li><li>Lixa só as faces que ficam para fora. Por dentro, a madeira áspera ajuda as crias a trepar.</li><li>Guarda o bocado mais bonito para a frente e para o encosto.</li></ol>'+
+      '<div class="tip"><b>Todas com a mesma largura</b>Se as tuas tábuas tiverem 140 ou 143 mm, não há problema, desde que sejam todas iguais. O chão mede sempre a largura menos duas espessuras.</div>';},
+    vistas:function(){return '<p class="lead">Medidas em milímetros, para conferires o que montaste.</p>'+vistasHtml(tudo,[
+      ['Frente',[0,0],[{a:[0,0,Z0],b:[145,0,Z0],t:145,o:[0,14]},{a:[-30,0,Z0],b:[191,0,Z0],t:221,o:[0,48]},{a:[191,0,Z0],b:[191,0,Z1],t:430,o:[14,0]}]],
+      ['Lado',[90,0],[{a:[0,0,Z0],b:[0,189,Z0],t:189,o:[0,14]},{a:[0,YF,Z0],b:[0,189,Z0],t:237,o:[0,48]},{a:[0,189,Z0],b:[0,189,Z1],t:430,o:[14,0]}]]],1.5);},
+    fim:function(){return '<p class="lead">Falta protegê-la por fora e encontrar-lhe um bom sítio.</p><ol class="how"><li>Lixa por fora com grão 120 e arredonda as arestas.</li><li>Dá 2 demãos de lasur de base aquosa, só por fora. Não pintes por dentro nem dentro do furo.</li><li>Deixa arejar uma a duas semanas, até deixar de cheirar.</li><li>Pendura-a a 2 a 4 m do chão, com os 2 parafusos 5×80 pelos furos do encosto, longe do alcance dos gatos.</li><li>Vira a entrada para norte, nascente ou entre os dois, ao abrigo do sol da tarde e do vento. Inclina-a um nada para a frente, para a chuva escorrer.</li></ol>'+
+      '<h2 class="gh">Limpar uma vez por ano</h2><figure class="stage">'+turn('open','A casa com a lateral aberta para limpar.')+'<figcaption>Tira o parafuso de baixo e puxa a lateral.</figcaption></figure>'+
+      plainRows([['No outono','Quando tiveres a certeza de que já não há ninhos em uso.'],['Com luvas e máscara','Tira o ninho velho e passa água a ferver. Não uses produtos.'],['Na primavera, não abras','Se os pais se assustarem, podem abandonar o ninho.']])+
+      '<div class="tip"><b>Quando a pendurar</b>No outono ou no inverno. Os pássaros começam a procurar casa em fevereiro.</div>'+
+      fotosHtml()+'<h2 class="gh">Para vender</h2>'+plainRows([['Fotografa-a pendurada','Numa árvore ou num muro, de três quartos.'],['Diz o que a distingue','Entrada de 32 mm, furos para a água, madeira crua por dentro e lateral que abre.'],['Faz várias de seguida','São poucas peças. Uma segunda cor de telhado dá outro modelo.']]);}
+  };
+  return {id:'passaros',curto:'Pássaros',titulo:'Casa para pássaros',o:'a casa',d:'da casa para pássaros',resumo:'3 bocados de tábua · 7 peças · 3 horas',desc:'Casa-ninho para chapins e pardais, com telhado de duas águas e lateral que abre. 43 cm de altura.',tiles:[['3','bocados'],['7','peças'],['6','passos'],['3 h','de trabalho']],
+    tipo:tipo,parts:parts,fin:fin,pat:pat,lotes:lotes,pages:pages,cenas:cenas,corpo:corpo,esc:1200/720,escP:.55,inicio:{},tudo:tudo};
+})();
+
 /* ---------- lista de projetos; usar(id) põe um deles ativo ---------- */
 var PROJETOS=[
   {id:'casota',curto:'Casota',titulo:'Casota de paletes',o:'a casota',d:'da casota',resumo:'3 paletes · 42 peças · cão de porte médio',desc:'Duas águas, porta em arco e telhado que se tira para limpar. 64 × 80 cm de base, 80 cm de altura.',
@@ -1150,7 +1375,9 @@ var PROJETOS=[
   SUP,
   CAD,
   BAN,
-  BCO
+  BCO,
+  LUZ,
+  PAS
 ],P=null,CENAS=null;
 function projeto(id){return PROJETOS.filter(function(p){return p.id===id;})[0];}
 function usar(id){P=projeto(id);TIPO=P.tipo;PARTS=P.parts;FIN=P.fin;PAT=P.pat;PALETES=P.lotes;PAGES=P.pages;CENAS=P.cenas;return P;}
@@ -1503,7 +1730,7 @@ window.addEventListener('appinstalled',function(){instEv=null;render(true);});
 render(false);
 abrirFotos();
 /* aviso de projeto ou versão nova. prepara-site.sh troca 'local' pela versão e escreve versao.json */
-var VERSAO='62d561af29e8',avFn=null,avFora='',avT=0,VISTOS='oficina.vistos';
+var VERSAO='9e2e2f7f3fa4',avFn=null,avFora='',avT=0,VISTOS='oficina.vistos';
 function avisar(t,s,fn,fechar){
   var a=document.getElementById('aviso');avFn={ir:fn,fechar:fechar};
   a.innerHTML='<button class="av-go" type="button"><img src="icone/icon-180.png" alt=""><span><b></b><small></small></span></button><button class="av-x" type="button" aria-label="Fechar aviso"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>';
