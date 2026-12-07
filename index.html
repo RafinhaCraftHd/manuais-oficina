@@ -146,6 +146,7 @@ a,button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .stage svg{display:block;width:100%;height:auto;max-height:440px;margin:0 auto}
 .stage figcaption{font-size:13px;color:var(--ink2);text-align:center;padding-top:6px}
 .iso polygon{stroke-width:.9;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.iso .ed{fill:none;stroke-width:.9;vector-effect:non-scaling-stroke;stroke-linecap:round}
 .iso .gnd{fill:var(--stage-line);opacity:.55;stroke:none}
 .iso .arw{stroke:var(--red);stroke-linecap:round}
 .iso .arw0{stroke:var(--stage);stroke-linecap:round;opacity:.9}
@@ -158,6 +159,8 @@ a,button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .dr.fino .gd{stroke-width:1;stroke-dasharray:4 3}
 .dr.fino .tx{font-size:13px}
 .dr.fino .nl{fill:#4a4e58}
+.dr.cad .tx{font-size:38px}
+.dr.cad .gl{stroke-width:3}
 .cs .cl.ok{stroke:var(--ok);stroke-dasharray:none}
 .feito{display:inline-flex;align-items:center;gap:5px;border-radius:999px;background:var(--ok);color:#fff;font:600 13px var(--f-body);padding:5px 10px}
 .stage + .grp{margin-top:14px}
@@ -433,19 +436,59 @@ function frontRel(A,B,c,r,u){ /* 1: B à frente de A, -1: A à frente de B, 0: n
   var d=(sb[0]+sb[1])-(sa[0]+sa[1]);
   return Math.abs(d)<1e-6?0:(d>0?1:-1);
 }
-function drawOrder(S,c,r,u,P){
-  var n=S.length,i,j,behind=S.map(function(){return [];});
-  S.forEach(function(s){s.h2=hull2(s.v.map(P));});
-  for(i=0;i<n;i++)for(j=i+1;j<n;j++){
-    var A=S[i],B=S[j];
-    if(A.bb[2]<B.bb[0]||B.bb[2]<A.bb[0]||A.bb[3]<B.bb[1]||B.bb[3]<A.bb[1])continue;
-    var rel=frontRel(A,B,c,r,u);
-    if(rel>0)behind[j].push(i);else if(rel<0)behind[i].push(j);
+function medir(s,c,P){ /* caixa, contorno e profundidade no ecrã */
+  var a=1e9,b=1e9,d=-1e9,e=-1e9,h=s.v.map(P);
+  h.forEach(function(q){if(q[0]<a)a=q[0];if(q[0]>d)d=q[0];if(q[1]<b)b=q[1];if(q[1]>e)e=q[1];});
+  s.bb=[a,b,d,e];s.dep=dot(s.C,c);s.h2=hull2(h);return s;
+}
+function partir(s,n,k){ /* parte um sólido convexo pelo plano n·p=k; as faces do corte e as arestas novas não se desenham */
+  return [1,-1].map(function(sg){
+    var f=[],cap=[],o=Object.assign({},s);
+    s.f.forEach(function(F){
+      var p=[],e=[],m=F.p.length;
+      for(var i=0;i<m;i++){
+        var A=F.p[i],B=F.p[(i+1)%m],da=sg*(dot(A,n)-k),db=sg*(dot(B,n)-k),ok=F.e?F.e[i]:!F.soft,x;
+        if(da>=0){p.push(A);e.push(ok);}
+        if((da>=0)!==(db>=0)){x=da/(da-db);x=[A[0]+(B[0]-A[0])*x,A[1]+(B[1]-A[1])*x,A[2]+(B[2]-A[2])*x];p.push(x);e.push(da>=0?false:ok);cap.push(x);}
+      }
+      if(p.length>2)f.push({p:p,n:F.n,c:F.c,cs:F.cs||F.c,soft:F.soft,hid:F.hid,e:e});
+    });
+    var cc=[0,0,0];cap.forEach(function(q){for(var i=0;i<3;i++)cc[i]+=q[i]/cap.length;});
+    f.push({p:cap,n:[-sg*n[0],-sg*n[1],-sg*n[2]],c:cc,hid:true,e:[]});
+    o.f=o.t=f;o.v=[];f.forEach(function(F){F.p.forEach(function(q){o.v.push(q);});});
+    var C=[0,0,0];o.v.forEach(function(q){for(var i=0;i<3;i++)C[i]+=q[i]/o.v.length;});o.C=C;
+    return o;
+  });
+}
+function drawOrder(S,c,r,u,P){ /* devolve a ordem de pintura; se houver um ciclo, parte uma das peças (S cresce) e tenta outra vez */
+  var i,j,M=[],tem=function(a,b){return a>b?M[a][b]:-M[b][a];}; /* tem(a,b)>0: a fica à frente de b */
+  var linha=function(a){M[a]=M[a]||[];for(var b=0;b<S.length;b++){if(b===a)continue;var A=S[a],B=S[b],v=0;
+    if(!(A.bb[2]<B.bb[0]||B.bb[2]<A.bb[0]||A.bb[3]<B.bb[1]||B.bb[3]<A.bb[1]))v=-frontRel(A,B,c,r,u);
+    if(a>b)M[a][b]=v;else{M[b]=M[b]||[];M[b][a]=-v;}}};
+  S.forEach(function(s){medir(s,c,P);});
+  for(i=0;i<S.length;i++){M[i]=[];for(j=0;j<i;j++){var A=S[i],B=S[j];M[i][j]=(A.bb[2]<B.bb[0]||B.bb[2]<A.bb[0]||A.bb[3]<B.bb[1]||B.bb[3]<A.bb[1])?0:-frontRel(A,B,c,r,u);}}
+  for(var volta=0;;volta++){
+    var n=S.length,idx=S.map(function(_,k){return k;}).sort(function(a,b){return S[a].dep-S[b].dep;}),est=[],out=[],ciclo=null,pilha=[];
+    var visit=function(k){
+      if(est[k]===2)return;
+      if(est[k]===1){if(!ciclo)ciclo=pilha.slice(pilha.indexOf(k));return;}
+      est[k]=1;pilha.push(k);
+      for(var q=0;q<n;q++){var b=idx[q];if(b!==k&&tem(k,b)>0)visit(b);}
+      pilha.pop();est[k]=2;out.push(k);
+    };
+    idx.forEach(visit);
+    if(!ciclo||volta>80)return out;
+    var best=null;
+    ciclo.forEach(function(x){
+      if(S[x].t!==S[x].f)return;
+      ciclo.forEach(function(y){if(y===x)return;S[y].t.forEach(function(F){
+        var k=dot(F.c,F.n),lo=1e9,hi=-1e9;S[x].v.forEach(function(q){var d=dot(q,F.n)-k;if(d<lo)lo=d;if(d>hi)hi=d;});
+        var m=Math.min(-lo,hi);if(m>1&&(!best||m>best.m))best={m:m,x:x,n:F.n,k:k};});});
+    });
+    if(!best)return out;
+    var dd=partir(S[best.x],best.n,best.k);
+    S[best.x]=medir(dd[0],c,P);S.push(medir(dd[1],c,P));linha(best.x);linha(S.length-1);
   }
-  var idx=S.map(function(_,k){return k;}).sort(function(a,b){return S[a].dep-S[b].dep;}),vis=[],out=[];
-  var visit=function(k){if(vis[k])return;vis[k]=1;behind[k].sort(function(a,b){return S[a].dep-S[b].dep;}).forEach(visit);out.push(k);};
-  idx.forEach(visit);
-  return out;
 }
 function rgb(c,k){k=k==null?1:k;return 'rgb('+c.map(function(v){return Math.round(Math.min(255,v*k));}).join(',')+')';}
 function iso(sc){
@@ -460,11 +503,12 @@ function iso(sc){
   var g='';
   out.forEach(function(k){
     var s=S[k],col=s.col||OLD;
-    s.f.filter(function(f){return dot(f.n,c)>0.01;}).sort(function(a,b){return dot(a.c,c)-dot(b.c,c);}).forEach(function(f){
+    s.f.filter(function(f){return !f.hid&&dot(f.n,c)>0.01;}).sort(function(a,b){return dot(a.c,c)-dot(b.c,c);}).forEach(function(f){
       var sh=Math.max(.62,Math.min(1,.84+.16*f.n[2]-.12*f.n[0]));
-      if(sc.inner&&dot(f.n,[sc.inner[0]-f.c[0],sc.inner[1]-f.c[1],sc.inner[2]-f.c[2]])>1)sh*=.78; /* faces viradas para dentro: mais escuras */
+      if(sc.inner&&dot(f.n,[sc.inner[0]-(f.cs||f.c)[0],sc.inner[1]-(f.cs||f.c)[1],sc.inner[2]-(f.cs||f.c)[2]])>1)sh*=.78; /* faces viradas para dentro: mais escuras */
       var fill=rgb(col,sh);
-      g+='<polygon points="'+f.p.map(function(p){return fmt(P(p));}).join(' ')+'" fill="'+fill+'" stroke="'+(f.soft?fill:LINE)+'"/>';
+      g+='<polygon points="'+f.p.map(function(p){return fmt(P(p));}).join(' ')+'" fill="'+fill+'" stroke="'+(f.soft||f.e?fill:LINE)+'"/>';
+      if(f.e){var dl='';f.e.forEach(function(on,i){if(on)dl+='M'+fmt(P(f.p[i]))+'L'+fmt(P(f.p[(i+1)%f.p.length]));});if(dl)g+='<path class="ed" d="'+dl+'" stroke="'+LINE+'"/>';}
     });
   });
   var gnd='';
@@ -483,9 +527,9 @@ function iso(sc){
   }
   var ct2='';
   (sc.cotas||[]).forEach(function(q){ /* linha de cota afastada o=[x,y] no ecrã; letra de 13 mm */
-    var a=P(q.a),b=P(q.b),ox=q.o[0],oy=q.o[1],a2=[a[0]+ox,a[1]+oy],b2=[b[0]+ox,b[1]+oy],mx=(a2[0]+b2[0])/2,my=(a2[1]+b2[1])/2,v=!!ox,t=v?[4,0]:[0,4],L=function(m,n){return '<line class="ctl" x1="'+m[0].toFixed(1)+'" y1="'+m[1].toFixed(1)+'" x2="'+n[0].toFixed(1)+'" y2="'+n[1].toFixed(1)+'"/>';};
-    ct2+=L(a2,b2)+L([a2[0]-t[0],a2[1]-t[1]],[a2[0]+t[0],a2[1]+t[1]])+L([b2[0]-t[0],b2[1]-t[1]],[b2[0]+t[0],b2[1]+t[1]])+'<text class="ctt" x="'+(v?mx+7:mx).toFixed(1)+'" y="'+(v?my+4.5:my+15).toFixed(1)+'"'+(v?'':' text-anchor="middle"')+'>'+q.t+'</text>';
-    grow(a2);grow(b2);grow(v?[mx+32,my]:[mx,my+18]);
+    var z=sc.cz||1,a=P(q.a),b=P(q.b),ox=q.o[0],oy=q.o[1],a2=[a[0]+ox,a[1]+oy],b2=[b[0]+ox,b[1]+oy],mx=(a2[0]+b2[0])/2,my=(a2[1]+b2[1])/2,v=!!ox,t=v?[4*z,0]:[0,4*z],L=function(m,n){return '<line class="ctl" style="stroke-width:'+z+'" x1="'+m[0].toFixed(1)+'" y1="'+m[1].toFixed(1)+'" x2="'+n[0].toFixed(1)+'" y2="'+n[1].toFixed(1)+'"/>';};
+    ct2+=L(a2,b2)+L([a2[0]-t[0],a2[1]-t[1]],[a2[0]+t[0],a2[1]+t[1]])+L([b2[0]-t[0],b2[1]-t[1]],[b2[0]+t[0],b2[1]+t[1]])+'<text class="ctt" style="font-size:'+13*z+'px" x="'+(v?mx+7*z:mx).toFixed(1)+'" y="'+(v?my+4.5*z:my+15*z).toFixed(1)+'"'+(v?'':' text-anchor="middle"')+'>'+q.t+'</text>';
+    grow(a2);grow(b2);grow(v?[mx+32*z,my]:[mx,my+18*z]);
   });
   var w=X1-X0,h=Y1-Y0,pad=Math.max(w,h)*.04;
   var k=(w+2*pad)/360,ov='';
@@ -734,12 +778,139 @@ var SUP=(function(){
     tiles:[['2','tábuas'],['6','peças'],['3','passos'],['12','parafusos']],tipo:tipo,parts:parts,fin:fin,pat:pat,lotes:lotes,pages:pages,cenas:cenas,corpo:corpo,esc:1200/410,escP:.8,pecas3d:true,inicio:{'p:feitos':true}};
 })();
 
+/* ============================================================
+   3C. CADEIRA DE JARDIM (mm; X largura, Y fundo, Z altura)
+   Lateral A inclinada 15°: s ao longo, w a subir. Encosto a 30° da vertical: t a subir, q para trás da face das ripas
+   ============================================================ */
+var CAD=(function(){
+  var G=Math.PI/180,ca=Math.cos(15*G),sa=Math.sin(15*G),cb=Math.cos(30*G),sb=Math.sin(30*G),W=564,Z0=814*sa,SB=456;
+  var ra=function(s,w){return [s*ca+w*sa,Z0-s*sa+w*ca];},B=ra(SB,167),en=function(t,q){return [B[0]+t*sb+q*cb,B[1]+t*cb-q*sb];};
+  var T0=-134.3,T1=T0+700,TH=-9.5; /* montante G: base e topo; TH: base da travessa de baixo e das ripas */
+  var tipo=TIPO,fin={_:[231,190,130],A:[92,116,122],B:[92,116,122],D:[92,116,122],G:[92,116,122],H:[92,116,122],P:[78,99,105]};
+  var pA=[[0,0],[940,0],[940,111],[814,145],[0,145]];
+  var parts={
+    A:{n:'Lateral',dim:'940 × 145, com a ponta de trás cortada',q:2,src:'LL',poly:pA,uso:'Vai da frente até ao chão atrás. Leva o assento.'},
+    B:{n:'Perna da frente',dim:'570 × 145',q:2,src:'LL',l:570,w:145,uso:'Por fora das laterais'},
+    C:{n:'Braço',dim:'800 × 145, sem cortes',q:2,src:'CU',l:800,w:145,uso:'Tábua curta inteira'},
+    D:{n:'Frente',dim:'564 × 145',q:1,src:'CU',l:564,w:145,uso:'Une as duas pernas'},
+    E:{n:'Assento largo',dim:'516 × 145',q:2,src:'CU',l:516,w:145,uso:'As duas tábuas do meio do assento'},
+    F:{n:'Assento estreito',dim:'516 × 100',q:3,src:'LE',l:516,w:100,uso:'2 no assento, 1 atrás a travar as laterais'},
+    G:{n:'Montante do encosto',dim:'700 × 100',q:2,src:'LE',l:700,w:100,uso:'Por fora das laterais, inclinados'},
+    H:{n:'Travessa do encosto',dim:'564 × 100',q:2,src:'LE',l:564,w:100,uso:'Unem os montantes e recebem as ripas'},
+    J:{n:'Ripa do meio',dim:'800 × 145, sem cortes',q:1,src:'CU',l:800,w:145,uso:'Tábua curta inteira'},
+    K:{n:'Ripa intermédia',dim:'735 × 100',q:2,src:'LE',l:735,w:100,uso:'De cada lado da ripa do meio'},
+    L:{n:'Ripa de fora',dim:'670 × 100',q:2,src:'LE',l:670,w:100,uso:'As duas pontas do encosto'},
+    P:{n:'Taco',dim:'145 × 100 × 78',q:4,src:'TA',l:145,w:100,uso:'Seguram os braços. Escolhe os de madeira maciça.'}
+  };
+  var um=function(id,b,l,w,t){return {b:b,t:t,pcs:[[id,R(0,l,w)]],waste:[R(l,TIPO[b].L,w)],cuts:[[l,0,l,w]],top:[[0,l,''+l]]};};
+  var dois=function(i1,l1,i2,l2,b,w,t){return {b:b,t:t,pcs:[[i1,R(0,l1,w)],[i2,R(l1,l1+l2,w)]],waste:[R(l1+l2,1200,w)],cuts:[[l1,0,l1,w],[l1+l2,0,l1+l2,w]],top:[[0,l1,''+l1],[l1,l1+l2,''+l2]]};};
+  var int=function(id,t){return {b:'CU',t:t,pcs:[[id,R(0,800,145)]],waste:[],cuts:[],top:[[0,800,'800']]};};
+  var pat={
+    A:{b:'LL',t:'Corta a 940. Depois, no canto de baixo dessa ponta, marca 126 ao longo da borda e 34 a subir no topo. Une as duas marcas e corta: é a parte que assenta no chão.',pcs:[['A',pA]],waste:[[[940,111],[940,145],[814,145]],R(940,1200,145)],cuts:[[940,0,940,145],[940,111,814,145]],top:[[0,940,'940']],bot:[[0,814,'814'],[814,940,'126']]},
+    BB:dois('B',570,'B',570,'LL',145,'Duas pernas da mesma tábua. Têm de ficar iguais ao milímetro.'),
+    G:um('G','LE',700,100,'Um montante por tábua.'),HH:dois('H',564,'H',564,'LE',100,'Duas travessas da mesma tábua.'),FF:dois('F',516,'F',516,'LE',100,'Duas tábuas de assento da mesma tábua.'),
+    D:um('D','CU',564,145,'A tábua da frente.'),E:um('E','CU',516,145,'Uma tábua de assento por cada curta.'),
+    LF:dois('L',670,'F',516,'LE',100,'Cabe à justa: sobram 14 mm para os dois cortes. Mede a segunda peça só depois de cortares a primeira.'),
+    L:um('L','LE',670,100,'A outra ripa de fora.'),K:um('K','LE',735,100,'Uma ripa intermédia por tábua.'),
+    C:int('C','Não se corta. Escolhe as duas mais bonitas: é onde pousam as mãos.'),J:int('J','Não se corta.')
+  };
+  var lotes=[
+    {tip:['Antes do primeiro corte','Confirma que as tuas tábuas têm 22 mm de espessura. Lixa cada peça com grão 80 logo depois de a cortar.'],cuts:[['A',2],['BB',1],['G',2],['HH',1],['FF',1],['D',1],['E',2]],out:[['A',2],['B',2],['G',2],['H',2],['F',2],['D',1],['E',2]],res:'Fica de reserva 1 longa larga.'},
+    {cuts:[['LF',1],['L',1],['K',2],['C',2],['J',1]],out:[['L',2],['F',1],['K',2],['C',2],['J',1]],res:'Ficam de reserva 4 longas largas, que também servem para refazer peças curtas. Das estreitas não sobra nenhuma: se rachar uma, precisas de uma terceira palete.'}
+  ];
+  /* sólidos: tudo são perfis em (y,z) estendidos em x */
+  function pr(po,x0,x1,tag){return xf(solid(po,x0,x1,{tag:tag}),function(p){return [p[1],p[0],p[2]];});}
+  function rq(f,a0,a1,b0,b1){return [f(a0,b0),f(a1,b0),f(a1,b1),f(a0,b1)];}
+  var id2=function(y,z){return [y,z];};
+  function mA(d){var x=d?W-44:22;return pr(pA.map(function(p){return ra(p[0],145-p[1]);}),x,x+22,'A');}
+  function mB(d){var x=d?W-22:0;return pr(rq(id2,0,145,0,570),x,x+22,'B');}
+  function mG(d){var x=d?W-22:0;return pr(rq(en,T0,T1,44,144),x,x+22,'G');}
+  function mD(){return [pr(rq(id2,-22,0,215,360),0,W,'D')];}
+  function mH(){return [pr(rq(en,TH,TH+100,22,44),0,W,'H'),pr(rq(en,T1-100,T1,22,44),0,W,'H')];}
+  function mS(){var s=-62,o=[];[['F',100],['E',145],['E',145],['F',100]].forEach(function(e){o.push(pr(rq(ra,s,s+e[1],145,167),24,W-24,e[0]));s+=e[1]+8;});o.push(pr(rq(ra,760,860,145,167),24,W-24,'F'));return o;}
+  function mP(){var o=[];[0,620].forEach(function(y){[-78,W].forEach(function(x){o.push(pr(rq(id2,y,y+145,448,548),x,x+78,'P'));});});return o;}
+  function mC(){return [-145,W].map(function(x){return pr(rq(id2,-25,775,548,570),x,x+145,'C');});}
+  function mR(){var x=0,o=[];[['L',100,670],['K',100,735],['J',145,800],['K',100,735],['L',100,670]].forEach(function(e){o.push(pr(rq(en,TH,TH+e[2],0,22),x,x+e[1],e[0]));x+=e[1]+4.75;});return o;}
+  var lados=function(){return [mA(0),mB(0),mG(0),mA(1),mB(1),mG(1)];};
+  var tudo=function(){return lados().concat(mD(),mH(),mS(),mP(),mC(),mR());};
+  var cenas={
+    hero:function(){return {solids:paint(tudo(),'fin'),cam:[36,20],turn:true};},
+    pallet:scPallet,
+    c1:function(){return scene(paint([mA(1)],'new'),[[paint([mB(1)],'new'),[170,0,0]],[paint([mG(1)],'new'),[170,0,0]]],{cam:[52,18]});},
+    c2:function(){var h=mH();return scene(paint(lados(),'old'),[[paint(mD(),'new'),[0,-200,0]],[paint(h,'new'),[0,-150*cb,150*sb]]],{cam:[36,24]});},
+    c3:function(){return scene(paint(lados().concat(mD(),mH()),'old'),[[paint(mS().slice(0,4),'new'),[0,200*sa,200*ca]],[paint(mS().slice(4),'new'),[0,150*sa,150*ca]]],{cam:[36,30]});},
+    c4:function(){var p=mP(),c=mC();return scene(paint(lados().concat(mD(),mH(),mS()),'old'),[[paint([p[0],p[2]],'new'),[-130,0,0]],[paint([p[1],p[3]],'new'),[130,0,0]],[paint(c,'new'),[0,0,190]]],{cam:[36,24],nobadge:1});},
+    c5:function(){return scene(paint(lados().concat(mD(),mH(),mS(),mP(),mC()),'old'),[[paint(mR(),'new'),[0,-260*cb,260*sb]]],{cam:[36,22]});}
+  };
+  /* esquema de marcação das laterais */
+  function marcas(){
+    var f=function(p){return p[0].toFixed(1)+','+(-p[1]).toFixed(1);},pg=function(a,c,op){return '<polygon points="'+a.map(f).join(' ')+'" fill="'+c+'" fill-opacity="'+(op||1)+'" stroke="'+LINE+'" stroke-width="3"/>';},o='';
+    var tx=function(p,t,a,dx,dy){return '<text class="tx" x="'+(p[0]+(dx||0)).toFixed(0)+'" y="'+(-p[1]+(dy||0)).toFixed(0)+'" text-anchor="'+(a||'middle')+'">'+t+'</text>';},pt=function(p){return '<circle cx="'+p[0].toFixed(1)+'" cy="'+(-p[1]).toFixed(1)+'" r="9" fill="var(--red)"/>';};
+    var s1=SB+39.7,k=[[0,Z0],[145,Z0-145*Math.tan(15*G)],ra(s1,145),ra(s1-38.85,0)];
+    o+='<line class="gl" x1="-70" y1="0" x2="1000" y2="0"/>'+pg(rq(id2,0,145,0,570),rgb(TIPO.LL.c))+pg(rq(en,T0,T1,44,144),rgb(TIPO.LE.c))+pg(pA.map(function(p){return ra(p[0],145-p[1]);}),rgb(TIPO.LL.c),.72);
+    k.forEach(function(p){o+=pt(p);});
+    o+=tx(k[0],'211','end',-18,10)+tx(k[1],'172','start',16,38)+tx(k[2],'496','end',-12,-18)+tx(k[3],'457','end',-12,40);
+    [['B',72,500],['A',300,ra(300,72)[1]],['G',en(420,94)[0],en(420,94)[1]]].forEach(function(b){o+='<g class="bdg"><circle cx="'+b[1]+'" cy="'+(-b[2]).toFixed(0)+'" r="27"/><text x="'+b[1]+'" y="'+(-b[2]+11).toFixed(0)+'" font-size="32">'+b[0]+'</text></g>';});
+    return '<figure class="stage"><svg class="dr cad" viewBox="-90 -720 1080 750" role="img" aria-label="Lateral vista de lado, com as quatro marcas para alinhar a perna e o montante">'+o+'</svg><figcaption>As 4 marcas. 211 e 172 medem-se na perna, a partir do chão. 496 e 457 medem-se na lateral, a partir da ponta da frente.</figcaption></figure>';
+  }
+  var pages=[
+    {id:'prep',g:'Preparar',t:'Antes de começar',s:'Medidas, ferramentas e compras',tipo:'prep'},
+    {id:'desm',g:'Preparar',t:'Desmanchar as paletes',s:'Cada palete dá 11 tábuas e 9 tacos',tipo:'desm'},
+    {id:'pal1',g:'Cortar',t:'Palete 1',s:'10 tábuas, 13 peças',tipo:'cortes',pal:0},
+    {id:'pal2',g:'Cortar',t:'Palete 2',s:'7 tábuas, 8 peças',tipo:'cortes',pal:1},
+    {id:'pecas',g:'Conferir',t:'Todas as peças',s:'21 de madeira e 4 tacos',tipo:'pecas'},
+    {id:'m1',g:'Montar',t:'Os dois lados',s:'Lateral, perna e montante',tipo:'passo',n:1,sc:'c1',x:2,xt:'Faz 2, em espelho',extra:marcas,
+     need:[['A',1],['B',1],['G',1]],fix:['11 parafusos 5×40 por lado','Cola de exterior','Broca de 3 mm'],
+     how:['Na perna B, marca 211 mm na borda da frente e 172 na de trás, a contar do chão. Une com um risco.','Pousa a lateral A com a borda de baixo nesse risco e o canto de baixo à face da borda da frente da perna.','Na lateral, marca 496 mm na borda de cima e 457 na de baixo, a contar da ponta da frente. Une: é a linha da borda da frente do montante G.','Encosta o G a essa linha, do mesmo lado da perna, e desce-o até o canto de trás tocar na borda de baixo da lateral.','Cola, pré-fura e aparafusa: 5 parafusos na perna, 6 no montante, espalhados por toda a zona onde as tábuas se sobrepõem.'],
+     tip:'O segundo lado é o espelho do primeiro: a perna e o montante ficam sempre por fora. Pousa um lado ao pé do outro antes de furar.'},
+    {id:'m2',g:'Montar',t:'Unir os lados',s:'Frente e travessas do encosto',tipo:'passo',n:2,sc:'c2',
+     need:[['*Lado',2,'do passo 1'],['D',1],['H',2]],fix:['14 parafusos 4×50','Cola de exterior','Broca de 3 mm'],
+     how:['Põe os dois lados de pé, com 564 mm de fora a fora.','Frente D: encosta à frente das pernas com a borda de baixo a 215 mm do chão. 3 parafusos em cada perna, a 11 mm da ponta.','Travessa H de baixo: encosta à frente dos montantes, pousada nas laterais. 2 parafusos em cada ponta, a 11 mm.','Travessa H de cima: igual, à face do topo dos montantes.'],
+     tip:'Mede as duas diagonais, de canto a canto, vistas de frente. Se forem iguais, está em esquadria.'},
+    {id:'m3',g:'Montar',t:'Assento',s:'4 tábuas e 1 travamento atrás',tipo:'passo',n:3,sc:'c3',
+     need:[['F',3],['E',2]],fix:['20 parafusos 4×50','Broca de 3 mm'],
+     how:['Começa pela frente com uma F, à face da tábua da frente D. Passa entre as pernas com 2 mm de folga de cada lado.','Segue com E, E e F, com 8 mm de folga entre tábuas para a água escorrer.','2 parafusos em cada ponta, a apanhar o meio da lateral: 9 mm para dentro da ponta da tábua.','A última F vai atrás, em cima das laterais, com a borda de trás a 80 mm da ponta. Impede as laterais de abrir.']},
+    {id:'m4',g:'Montar',t:'Tacos e braços',s:'4 tacos, 2 braços',tipo:'passo',n:4,sc:'c4',
+     need:[['P',4],['C',2]],fix:['28 parafusos 4×50','Cola de exterior','Broca de 3 mm'],
+     how:['Taco da frente: por fora da perna, à face das duas bordas, com o topo uma espessura de tábua (22 mm) abaixo do topo da perna.','Taco de trás: por fora do montante, à mesma altura do chão (topo a 548 mm), com a borda da frente a 475 mm da borda de trás da perna.','4 parafusos por taco, de dentro para fora, só onde a tábua tapa o taco. Com cola.','Pousa o braço C nos dois tacos, encostado à perna e ao montante, com 25 mm a sair à frente.','2 parafusos de cima em cada taco e 1 de dentro, através da perna e do montante, para a borda do braço.'],
+     tip:'Com os braços, a cadeira fica com 85 cm de largura e pode não passar numa porta. Se a montas dentro de casa, faz este passo já lá fora.'},
+    {id:'m5',g:'Montar',t:'Encosto',s:'5 ripas em degrau',tipo:'passo',n:5,sc:'c5',
+     need:[['J',1],['K',2],['L',2]],fix:['20 parafusos 5×40','Broca de 3 mm'],
+     how:['Começa pela ripa J, ao centro, com a ponta de baixo à face da travessa de baixo.','Depois uma K de cada lado e uma L em cada ponta, com 4 a 5 mm de folga. As de fora ficam à face das travessas.','2 parafusos em cada travessa, por ripa. Enterra bem as cabeças: é onde se encostam as costas.']},
+    {id:'vistas',g:'Acabar',t:'Vistas e medidas finais',s:'Frente, lado e cima',tipo:'vistas'},
+    {id:'fim',g:'Acabar',t:'Lixar, testar e fotografar',s:'Pronta para o jardim',tipo:'fim'}
+  ];
+  var alt=Math.round(en(TH+800,0)[1]),tras=ra(940,145)[0],fundo=Math.round(tras+25);
+  function vistas(){
+    return [['Frente',[0,0],[{a:[-145,0,0],b:[W+145,0,0],t:W+290,o:[0,40]},{a:[W+145,0,0],b:[W+145,0,alt],t:alt,o:[40,0]}]],
+      ['Lado',[90,0],[{a:[0,-25,0],b:[0,tras,0],t:fundo,o:[0,40]},{a:[0,-25,0],b:[0,-25,570],t:570,o:[-95,0]},{a:[0,tras,0],b:[0,tras,alt],t:alt,o:[40,0]}]],
+      ['Cima',[0,90],[{a:[0,-25,0],b:[W,-25,0],t:W,o:[0,40]},{a:[W+145,-25,0],b:[W+145,tras,0],t:fundo,o:[40,0]}]]].map(function(e){
+        return '<figure class="stage">'+iso({solids:paint(tudo(),'fin'),cam:e[1],cotas:e[2],cz:2.9})+'<figcaption>'+e[0]+'</figcaption></figure>';}).join('');
+  }
+  var corpo={
+    prep:function(){return '<p class="lead">Uma cadeira baixa e larga para o jardim, com encosto reclinado a 30° e braços onde cabe um copo.</p><figure class="stage">'+turn('hero','A cadeira terminada.')+'<figcaption>Arrasta para rodar.</figcaption></figure>'+
+      '<div class="tiles"><div class="tile"><b>85</b><span>largura, cm</span></div><div class="tile"><b>'+Math.round(fundo/10)+'</b><span>fundo, cm</span></div><div class="tile"><b>'+Math.round(alt/10)+'</b><span>altura, cm</span></div><div class="tile"><b>38</b><span>assento, cm</span></div></div>'+
+      '<h2 class="gh">Madeira</h2>'+plainRows([['2 paletes EUR de 1200 × 800','Tábuas de 22 mm. Só com carimbo HT e sem manchas.','2'],['Uma terceira, se puderes','Não há reserva de tábuas estreitas. Se rachar uma, vais precisar dela.'],['Usa as melhores tábuas nas peças A, B e G','Sem nós grandes nem rachas. São as que aguentam o peso.']])+
+      '<h2 class="gh">Ferramentas</h2>'+plainRows([['Tico-tico','Lâmina de madeira.'],['Aparafusadora','Com broca de 3 mm.'],['Lixadora','Lixa de grão 80 e de grão 120.'],['Martelo e pé de cabra','Para desmanchar as paletes.'],['Fita métrica, esquadro, lápis e 2 grampos','']])+
+      '<h2 class="gh">Compras</h2>'+plainRows([['Parafusos 5×40 para exterior','Tábua contra tábua. Mais compridos saem do outro lado.','42'],['Parafusos 4×50 para exterior','Tábua na borda de outra, ou nos tacos.','62'],['Cola de madeira para exterior','Classe D3.','1'],['Lasur ou óleo para exterior','','0,75 L']])+
+      '<div class="tip"><b>Só há um corte inclinado</b>É a ponta das laterais que assenta no chão. O resto são cortes direitos: a inclinação vem das marcas do passo 1, por isso faz esse passo com calma.</div>';},
+    desm:function(){return bodyDesm();},
+    vistas:function(){return '<p class="lead">Medidas em milímetros, para conferires o que montaste.</p>'+vistas();},
+    fim:function(){return '<p class="lead">Falta testar, deixar tudo macio e proteger da chuva.</p><ol class="how"><li>Põe a cadeira num chão plano. Se abanar, lixa a perna que está mais comprida.</li><li>Testa aos poucos: primeiro carrega com as mãos no assento e no encosto, depois senta-te devagar. Se alguma coisa ranger ou mexer, reforça com mais parafusos antes de a usar.</li><li>Lixa com grão 120. Arredonda a borda da frente do assento, os braços e o topo das ripas.</li><li>Dá 2 demãos de lasur ou óleo. Reforça os topos das tábuas e as partes que tocam no chão.</li><li>Passado um mês, volta a apertar os parafusos: a madeira mexe.</li></ol>'+
+      fotosHtml()+'<h2 class="gh">Para vender</h2>'+plainRows([['Fotografa num relvado, de três quartos','Com uma almofada e um copo no braço.'],['Diz as medidas no anúncio',(W+290)/10+' × '+fundo/10+' × '+alt/10+' cm. Assento a 38 cm do chão.'],['Vende aos pares','Com as medidas fechadas, a segunda sai muito mais depressa.']]);}
+  };
+  return {id:'cadeira',curto:'Cadeira',titulo:'Cadeira de jardim',o:'a cadeira',d:'da cadeira',resumo:'2 paletes · 21 peças · encosto reclinado',desc:'Baixa, larga e reclinada a 30°. 85 cm de largura e assento a 38 cm do chão.',tiles:[['2','paletes'],['21','peças'],['5','passos'],['2 dias','de trabalho']],
+    tipo:tipo,parts:parts,fin:fin,pat:pat,lotes:lotes,pages:pages,cenas:cenas,corpo:corpo,esc:1,escP:.3,inicio:{},tudo:tudo,
+    rachou:'As longas largas sobram e servem para refazer as peças curtas D, E, C e J. As estreitas estão contadas: solta-as com mais cuidado.'};
+})();
+
 /* ---------- lista de projetos; usar(id) põe um deles ativo ---------- */
 var PROJETOS=[
   {id:'casota',curto:'Casota',titulo:'Casota de paletes',o:'a casota',d:'da casota',resumo:'3 paletes · 42 peças · cão de porte médio',desc:'Duas águas, porta em arco e telhado que se tira para limpar. 64 × 80 cm de base, 80 cm de altura.',
    tiles:[['3','paletes'],['42','peças'],['10','passos'],['1 dia','de trabalho']],tipo:TIPO,parts:PARTS,fin:FIN,pat:PAT,lotes:PALETES,pages:PAGES,
    cenas:Object.assign({hero:function(){return scHero(33);},pallet:scPallet},SC),corpo:{prep:function(){return bodyPrep();},desm:function(){return bodyDesm();},fim:function(){return bodyFim();}},esc:1,escP:.3,inicio:{}},
-  SUP
+  SUP,
+  CAD
 ],P=null,CENAS=null;
 function projeto(id){return PROJETOS.filter(function(p){return p.id===id;})[0];}
 function usar(id){P=projeto(id);TIPO=P.tipo;PARTS=P.parts;FIN=P.fin;PAT=P.pat;PALETES=P.lotes;PAGES=P.pages;CENAS=P.cenas;return P;}
@@ -970,7 +1141,7 @@ function bodyDesm(){
     '<li>Fica uma grelha: 5 tábuas longas pregadas a 3 curtas. Bate por trás junto a cada prego, um pouco de cada vez, para não rachar.</li>'+
     '<li>Tira os pregos todos. Os que não saem, corta-os rente com a lâmina de metal no tico-tico.</li>'+
     '<li>Faz 3 montes: longas largas, longas estreitas e curtas.</li></ol>'+
-    '<div class="tip"><b>Rachou uma tábua?</b>Há 5 de reserva, e as peças pequenas (D, H e L) saem bem de bocados.</div>';
+    '<div class="tip"><b>Rachou uma tábua?</b>'+(P.rachou||'Há 5 de reserva, e as peças pequenas (D, H e L) saem bem de bocados.')+'</div>';
 }
 function bodyCortes(p){
   var pal=PALETES[p.pal],h='<p class="lead">'+(pal.lead||'Faz os cortes por esta ordem e marca cada um como feito. Escreve a letra a lápis em cada peça.')+'</p>';
@@ -998,7 +1169,7 @@ function bodyPecas(){
 function bodyPasso(p){
   var st2=p.sc==='door'?'<figure class="stage">'+doorSvg()+'<figcaption>Frontão visto de fora. O tracejado vermelho é o corte.</figcaption></figure>'
     :'<figure class="stage">'+turn(p.sc,'Passo '+p.n+': '+p.t+'.')+(p.n===1?'<figcaption>A cores: as peças deste passo. A claro: o que já está montado. Arrasta o desenho para o rodar.</figcaption>':'')+'</figure>';
-  return needHtml(p.need)+st2+'<ol class="how">'+p.how.map(function(x){return '<li>'+x+'</li>';}).join('')+'</ol>'+
+  return needHtml(p.need)+st2+(p.extra?p.extra():'')+'<ol class="how">'+p.how.map(function(x){return '<li>'+x+'</li>';}).join('')+'</ol>'+
     '<div class="chips">'+p.fix.map(function(x){return '<span class="chip">'+x+'</span>';}).join('')+'</div>'+(p.tip?'<div class="tip"><b>Dica</b>'+p.tip+'</div>':'');
 }
 function fotosHtml(){
@@ -1021,7 +1192,7 @@ function bodyFim(){
 function viewPage(i){
   var p=PAGES[i],n=PAGES.length,body,head;
   body=P.corpo[p.tipo]?P.corpo[p.tipo](p):p.tipo==='cortes'?bodyCortes(p):p.tipo==='pecas'?bodyPecas():bodyPasso(p);
-  if(p.tipo==='passo')head='<div class="shead"><span class="stepno">'+p.n+'</span><div><p class="kick">Montar</p><h1>'+p.t+'</h1>'+(p.x?'<span class="x2">Faz '+p.x+' iguais</span>':'')+'</div></div>';
+  if(p.tipo==='passo')head='<div class="shead"><span class="stepno">'+p.n+'</span><div><p class="kick">Montar</p><h1>'+p.t+'</h1>'+(p.x?'<span class="x2">'+(p.xt||'Faz '+p.x+' iguais')+'</span>':'')+'</div></div>';
   else head='<p class="kick">'+p.g+'</p><h1>'+p.t+'</h1>';
   return '<nav class="nav"><div class="nav-r"><a class="back" href="#'+P.id+'">'+IC.back+P.curto+'</a><span class="mid">'+(p.n?'Passo '+p.n+' de '+PAGES.filter(function(q){return q.n;}).length:p.g)+'</span><span class="sp"></span></div><div class="bar"><i style="width:'+Math.round((i+1)/n*100)+'%"></i></div></nav>'+
     '<article class="pg">'+head+body+'</article>'+
