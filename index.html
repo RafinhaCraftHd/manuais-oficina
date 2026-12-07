@@ -904,13 +904,240 @@ var CAD=(function(){
     rachou:'As longas largas sobram e servem para refazer as peças curtas D, E, C e J. As estreitas estão contadas: solta-as com mais cuidado.'};
 })();
 
+/* ---------- ajudas para peças só com cortes direitos, feitas de paletes ---------- */
+function corteReto(b,t,ps){ /* ps=[[letra,comprimento],...] seguidas na mesma tábua */
+  var T=TIPO[b],x=0,r={b:b,t:t,pcs:[],waste:[],cuts:[],top:[]};
+  ps.forEach(function(p){var e=x+p[1];r.pcs.push([p[0],R(x,e,T.W)]);r.top.push([x,e,''+p[1]]);if(e<T.L)r.cuts.push([e,0,e,T.W]);x=e;});
+  if(x<T.L)r.waste.push(R(x,T.L,T.W));
+  return r;
+}
+function vistasHtml(tudo,vs,cz){return vs.map(function(e){return '<figure class="stage">'+iso({solids:paint(tudo(),'fin'),cam:e[1],cotas:e[2],cz:e[3]||cz})+'<figcaption>'+e[0]+'</figcaption></figure>';}).join('');}
+function tilesHtml(a){return '<div class="tiles">'+a.map(function(t){return '<div class="tile"><b>'+t[0]+'</b><span>'+t[1]+'</span></div>';}).join('')+'</div>';}
+
+/* ============================================================
+   3D. BANCADA DE TRABALHO (mm; X largura, Y fundo, Z altura; a estrutura vai de 0 a W e de 0 a D, o tampo passa para fora)
+   ============================================================ */
+var BAN=(function(){
+  var W=1100,D=520,H=878,ZP=250; /* H: topo das pernas; ZP: topo das travessas de baixo */
+  var fr=[92,104,112],fin={_:fr,A:[231,190,130],G:[231,190,130],H:[231,190,130]};
+  var parts={
+    A:{n:'Tampo',dim:'1200 × 145, sem cortes',q:4,src:'LL',l:1200,w:145,uso:'As 4 tábuas mais direitas e planas das três paletes'},
+    B:{n:'Perna larga',dim:'878 × 145',q:4,src:'LL',l:878,w:145,uso:'A face da perna que se vê de frente'},
+    C:{n:'Perna estreita',dim:'878 × 100',q:4,src:'LE',l:878,w:100,uso:'Faz o L com a perna larga'},
+    D:{n:'Travessa comprida de cima',dim:'1056 × 145',q:2,src:'LL',l:1056,w:145,uso:'Por baixo do tampo, à frente e atrás'},
+    E:{n:'Travessa comprida de baixo',dim:'1056 × 100',q:2,src:'LE',l:1056,w:100,uso:'Ao nível da prateleira, à frente e atrás'},
+    F:{n:'Travessa curta',dim:'432 × 145',q:7,src:'CU',l:432,w:145,uso:'4 por baixo do tampo, 3 por baixo da prateleira'},
+    G:{n:'Prateleira larga',dim:'1050 × 145',q:1,src:'LL',l:1050,w:145,uso:'A tábua da frente da prateleira'},
+    H:{n:'Prateleira estreita',dim:'1050 × 100',q:3,src:'LE',l:1050,w:100,uso:'As outras três tábuas da prateleira'},
+    P:{n:'Taco',dim:'145 × 100 × 78',q:6,src:'TA',l:145,w:100,uso:'Prendem as 3 travessas do meio. Escolhe os de madeira maciça.'}
+  };
+  var pat={
+    B:corteReto('LL','Uma perna por tábua. As 4 têm de ficar iguais ao milímetro.',[['B',878]]),
+    C:corteReto('LE','O mesmo comprimento das pernas largas. Usa uma B já cortada para riscar.',[['C',878]]),
+    F:corteReto('CU','Corta a 432. É a única medida das tábuas curtas.',[['F',432]]),
+    D:corteReto('LL','Corta a 1056.',[['D',1056]]),
+    E:corteReto('LE','Corta a 1056. Usa a D para riscar.',[['E',1056]]),
+    G:corteReto('LL','Corta a 1050: 6 mm menos do que as travessas, para entrar sem forçar.',[['G',1050]]),
+    H:corteReto('LE','Corta a 1050, como a G.',[['H',1050]]),
+    A:corteReto('LL','Não se corta. Se as pontas estiverem gastas, acerta as 4 juntas no fim.',[['A',1200]])
+  };
+  var lotes=[
+    {tip:['Antes do primeiro corte','Escolhe as 4 longas largas mais planas das três paletes e põe-nas de lado: são o tampo. Confirma também a altura em Antes de começar, porque as pernas cortam-se já aqui.'],cuts:[['B',4],['C',4],['F',3]],out:[['B',4],['C',4],['F',3]]},
+    {cuts:[['D',2],['G',1],['A',1],['E',2],['H',2],['F',3]],out:[['D',2],['G',1],['A',1],['E',2],['H',2],['F',3]]},
+    {cuts:[['A',3],['H',1],['F',1]],out:[['A',3],['H',1],['F',1]],res:'Ficam de reserva 1 longa larga, 3 longas estreitas e 2 curtas.'}
+  ];
+  /* sólidos */
+  function perna(d,t){ /* d: direita, t: trás */
+    var x=d?W-145:0,xc=d?W-22:0,y=t?D-22:0,yc=t?D-122:22;
+    return [box(x,x+145,y,y+22,0,H,{tag:'B'}),box(xc,xc+22,yc,yc+100,0,H,{tag:'C'})];
+  }
+  function tF(x,z){return box(x,x+22,44,D-44,z-145,z,{tag:'F'});}
+  function topo(d){var x=d?W-44:22;return {p:perna(d,0).concat(perna(d,1)),f:[tF(x,H),tF(x,ZP)]};}
+  function lado(d){var t=topo(d);return t.p.concat(t.f);}
+  function comp(){var o=[];[22,D-44].forEach(function(y){o.push(box(22,W-22,y,y+22,H-145,H,{tag:'D'}),box(22,W-22,y,y+22,ZP-100,ZP,{tag:'E'}));});return o;}
+  function meio(x,z,esq){var a=esq?x-78:x+22;return [tF(x,z)].concat([44,D-144].map(function(y){return box(a,a+78,y,y+100,z-145,z,{tag:'P'});}));}
+  var mCima=function(){return meio(367,H,0).concat(meio(711,H,1));},mBaixo=function(){return meio(539,ZP,0);};
+  function prat(){var y=22.5;return [['G',145],['H',100],['H',100],['H',100]].map(function(e){var s=box(25,W-25,y,y+e[1],ZP,ZP+22,{tag:e[0]});y+=e[1]+10;return s;});}
+  function tampo(){return [0,1,2,3].map(function(i){return box(-50,W+50,-30+145*i,115+145*i,H,H+22,{tag:'A'});});}
+  var est=function(){return lado(0).concat(lado(1),comp());};
+  var tudo=function(){return est().concat(mCima(),mBaixo(),prat(),tampo());};
+  var deitaP=function(s){return xf(s,function(p){return [p[2],p[0],122-p[1]];});},deitaT=function(s){return xf(s,function(p){return [p[2],p[1],p[0]];});};
+  var cenas={
+    hero:function(){return {solids:paint(tudo(),'fin'),cam:[34,20],turn:true};},
+    pallet:scPallet,
+    b1:function(){var p=perna(0,0).map(deitaP);return scene(paint([p[1]],'new'),[[paint([p[0]],'new'),[0,0,150]]],{cam:[30,30]});},
+    b2:function(){var t=topo(0);return scene(paint(t.p.map(deitaT),'old'),[[paint([deitaT(t.f[0])],'new'),[0,0,220]],[paint([deitaT(t.f[1])],'new'),[0,0,220]]],{cam:[30,38]});},
+    b3:function(){return scene(paint(lado(0),'old'),[[paint(comp(),'new'),[230,0,0]],[paint(lado(1),'old'),[460,0,0]]],{cam:[30,24]});},
+    b4:function(){return scene(paint(est(),'old'),[[paint(mBaixo(),'new'),[0,0,210]],[paint(meio(367,H,0),'new'),[0,0,240]],[paint(meio(711,H,1),'new'),[0,0,240]]],{cam:[34,28]});},
+    b5:function(){return scene(paint(est().concat(mCima(),mBaixo()),'old'),[[paint(prat(),'new'),[0,0,190]]],{cam:[30,16]});},
+    b6:function(){return scene(paint(est().concat(mCima(),mBaixo(),prat()),'old'),[[paint(tampo(),'new'),[0,0,260]]],{cam:[34,28]});}
+  };
+  var pages=[
+    {id:'prep',g:'Preparar',t:'Antes de começar',s:'Altura, ferramentas e compras',tipo:'prep'},
+    {id:'desm',g:'Preparar',t:'Desmanchar as paletes',s:'Cada palete dá 11 tábuas e 9 tacos',tipo:'desm'},
+    {id:'pal1',g:'Cortar',t:'Palete 1',s:'11 tábuas, 11 peças',tipo:'cortes',pal:0},
+    {id:'pal2',g:'Cortar',t:'Palete 2',s:'11 tábuas, 11 peças',tipo:'cortes',pal:1},
+    {id:'pal3',g:'Cortar',t:'Palete 3',s:'5 tábuas, 5 peças, 6 de reserva',tipo:'cortes',pal:2},
+    {id:'pecas',g:'Conferir',t:'Todas as peças',s:'27 de madeira e 6 tacos',tipo:'pecas'},
+    {id:'m1',g:'Montar',t:'Pernas em L',s:'Uma tábua larga e uma estreita',tipo:'passo',n:1,sc:'b1',x:4,xt:'Faz 4, duas em espelho',
+     need:[['B',1],['C',1]],fix:['5 parafusos 4×50 por perna','Cola de madeira','Broca de 3 mm'],
+     how:['Põe a C em pé, apoiada na borda, e passa cola na borda de cima.','Pousa a B em cima, à face da C de um lado e nas duas pontas.','Pré-fura e aparafusa a B à C: 5 parafusos numa linha a 11 mm da borda.','Faz duas com a C encostada à borda esquerda e duas com a C encostada à borda direita.'],
+     tip:'Põe as 4 pernas de pé nos cantos, com a face larga para a frente e para trás. O L tem de abrir sempre para dentro.'},
+    {id:'m2',g:'Montar',t:'Os dois topos',s:'2 pernas e 2 travessas curtas cada',tipo:'passo',n:2,sc:'b2',x:2,
+     need:[['*Perna em L',2,'do passo 1'],['F',2]],fix:['16 parafusos 5×40 por topo','Cola de madeira','Broca de 3 mm'],
+     how:['Deita duas pernas em espelho, com a C para baixo e as B em pé do lado de fora. De fora a fora medem 520 mm.','Nas C, risca uma linha a 250 mm do chão: é o topo da travessa de baixo.','Pousa uma F à face do topo das pernas e outra com a borda de cima na linha dos 250.','Entre cada ponta da F e a B fica uma folga de 22 mm. Mete lá um resto de tábua para acertar e tira-o no fim.','Cola e aparafusa: 4 parafusos em cada ponta.'],
+     tip:'Mede as duas diagonais antes de a cola secar. Se forem iguais, está em esquadria.'},
+    {id:'m3',g:'Montar',t:'Travessas compridas',s:'Encaixam na folga de 22 mm',tipo:'passo',n:3,sc:'b3',
+     need:[['*Topo',2,'do passo 2'],['D',2],['E',2]],fix:['40 parafusos 5×40','Cola de madeira','Broca de 3 mm'],
+     how:['Põe um topo de pé. Enfia as travessas na folga entre a B e a F, até baterem na C. Pede ajuda ou usa grampos.','As D ficam à face do topo das pernas. As E ficam com a borda de cima a 250 mm do chão.','Encaixa o outro topo na outra ponta.','Aparafusa por dentro, para não se ver: 6 parafusos em cada ponta das D e 4 em cada ponta das E. Com cola.'],
+     tip:'Faz isto num chão plano, com as 4 pernas a assentar. O que ficar torto agora fica torto para sempre.'},
+    {id:'m4',g:'Montar',t:'Travessas do meio',s:'Presas com tacos',tipo:'passo',n:4,sc:'b4',
+     need:[['F',3],['P',6]],fix:['36 parafusos 4×50','Cola de madeira','Broca de 3 mm'],
+     how:['Na bancada ou no chão, cola um taco a cada ponta das 3 travessas F, ao alto e à face da ponta e das bordas. 3 parafusos por taco, através da F.','Primeiro a de baixo, ao centro: mede 517 mm desde a ponta das E até à F. A borda de cima fica à face das E.','Depois as duas de cima: 345 mm desde cada ponta das D até à F, com os tacos virados para o meio. Ficam à face do topo das D.','Prende cada taco por fora, através da D ou da E, com 3 parafusos.']},
+    {id:'m5',g:'Montar',t:'Prateleira',s:'1 tábua larga e 3 estreitas',tipo:'passo',n:5,sc:'b5',
+     need:[['G',1],['H',3]],fix:['24 parafusos 4×50','Broca de 3 mm'],
+     how:['Enfia as tábuas por um dos topos, entre as pernas, uma de cada vez. Lá dentro, empurra-as para o sítio.','A G fica à frente, encostada às pernas. Depois as 3 H, com 10 mm de folga entre tábuas.','2 parafusos em cada travessa curta: nas duas pontas, a 8 mm do topo da tábua, e ao meio.'],
+     tip:'Monta a prateleira antes do tampo: tens mais luz e mais espaço para a aparafusadora.'},
+    {id:'m6',g:'Montar',t:'Tampo',s:'4 tábuas inteiras',tipo:'passo',n:6,sc:'b6',
+     need:[['A',4]],fix:['38 parafusos 4×50','Broca de 3 mm'],
+     how:['Pousa as 4 tábuas A bem encostadas, com a face mais plana para cima. Passam 50 mm de cada lado e 30 à frente e atrás.','Risca 4 linhas de lado a lado, a 83 e a 428 mm de cada ponta. Por baixo delas estão as travessas F.','2 parafusos por tábua em cada linha. Nas duas tábuas de fora, põe-nos a 90 e a 125 mm da borda de fora.','Mais 3 parafusos em cada tábua de fora, a 63 mm da borda, entre as linhas: apanham a travessa comprida D.','Enterra as cabeças 2 a 3 mm, para não apanharem as ferramentas nem riscarem as peças.'],
+     tip:'Os 50 mm que sobram dos lados servem para prender grampos. Não os cortes.'},
+    {id:'vistas',g:'Acabar',t:'Vistas e medidas finais',s:'Frente, lado e cima',tipo:'vistas'},
+    {id:'fim',g:'Acabar',t:'Lixar, testar e fotografar',s:'Pronta para trabalhar',tipo:'fim'}
+  ];
+  var corpo={
+    prep:function(){return '<p class="lead">Uma bancada firme para a oficina, com tampo simples de 22 mm e uma prateleira para as ferramentas.</p><figure class="stage">'+turn('hero','A bancada terminada.')+'<figcaption>Arrasta para rodar.</figcaption></figure>'+
+      tilesHtml([['120','largura, cm'],['58','fundo, cm'],['90','altura, cm'],['35 kg','cerca de']])+
+      '<h2 class="gh">Acerta a altura</h2>'+plainRows([['Como medir','De pé, com o braço dobrado, mede do chão ao cotovelo e tira 10 a 15 cm. É a altura do tampo.'],['Com 90 cm','As pernas B e C cortam-se a 878.'],['Com outra altura','Corta as B e C à altura que queres menos 22 mm. Mais nenhuma peça muda.']])+
+      '<h2 class="gh">Madeira</h2>'+plainRows([['3 paletes EUR de 1200 × 800','Tábuas de 22 mm. Só com carimbo HT e sem manchas.','3'],['Usas 27 das 33 tábuas','Sobram 6: 1 longa larga, 3 estreitas e 2 curtas.']])+
+      '<h2 class="gh">Ferramentas</h2>'+plainRows([['Tico-tico','Lâmina de madeira.'],['Aparafusadora','Com broca de 3 mm.'],['Lixadora','Lixa de grão 80 e de grão 120.'],['Martelo e pé de cabra','Para desmanchar as paletes.'],['Fita métrica, esquadro, lápis e 2 grampos','']])+
+      '<h2 class="gh">Compras</h2>'+plainRows([['Parafusos 5×40','Tábua contra tábua. Mais compridos saem do outro lado.','72'],['Parafusos 4×50','Tábua na borda de outra, ou nos tacos.','118'],['Cola de madeira','','1'],['Óleo para madeira','Para o tampo. Renova-se sem lixar tudo.','0,5 L']])+
+      '<div class="tip"><b>Queres o tampo mesmo liso?</b>As tábuas de palete nunca ficam todas à mesma altura. Uma placa de contraplacado de 1200 × 580, aparafusada por cima, resolve. Nesse caso, desconta a espessura dela nas pernas.</div>';},
+    desm:function(){return bodyDesm();},
+    vistas:function(){return '<p class="lead">Medidas em milímetros, para conferires o que montaste.</p>'+vistasHtml(tudo,[
+      ['Frente',[0,0],[{a:[0,0,0],b:[W,0,0],t:W,o:[0,40]},{a:[-50,0,0],b:[W+50,0,0],t:W+100,o:[0,135]},{a:[W+50,0,0],b:[W+50,0,H+22],t:H+22,o:[40,0]}],4.4],
+      ['Lado',[90,0],[{a:[0,0,0],b:[0,D,0],t:D,o:[0,40]},{a:[0,-30,0],b:[0,D+30,0],t:D+60,o:[0,110]},{a:[0,D+30,0],b:[0,D+30,ZP],t:ZP,o:[40,0]},{a:[0,D+30,0],b:[0,D+30,H+22],t:H+22,o:[150,0]}]],
+      ['Cima',[0,90],[{a:[-50,-30,0],b:[W+50,-30,0],t:W+100,o:[0,40]},{a:[W+50,-30,0],b:[W+50,D+30,0],t:D+60,o:[40,0]}],4.4]],3);},
+    fim:function(){return '<p class="lead">Falta acertar o tampo e confirmar que está firme.</p><ol class="how"><li>Põe a bancada no sítio. Se abanar, calça ou lixa a perna que está mais comprida.</li><li>Empurra-a pelo tampo, de lado e de frente. Se mexer de lado, aparafusa uma longa estreita das que sobraram na diagonal, por trás, de perna a perna.</li><li>Carrega-a aos poucos antes de confiares nela, e nunca te ponhas em pé em cima do tampo.</li><li>Lixa o tampo com grão 80, atravessado nas juntas até ficarem à mesma altura. Antes, confirma que não há pregos nem cabeças de fora. Acaba com grão 120.</li><li>Arredonda as arestas do tampo e dá 2 demãos de óleo. Os panos com óleo podem incendiar-se sozinhos: seca-os abertos, ao ar livre.</li></ol>'+
+      '<div class="tip"><b>Vais martelar ou usar ferramentas pesadas?</b>Encosta-a à parede e prende a travessa D de trás com 2 parafusos e buchas, com um calço no espaço que fica.</div>'+
+      fotosHtml()+'<h2 class="gh">Para vender</h2>'+plainRows([['Fotografa com ferramentas em cima','E com a prateleira arrumada, de três quartos.'],['Diz as medidas no anúncio','120 × 58 × 90 cm, cerca de 35 kg.'],['Oferece a altura à medida','Só mudam as 8 peças das pernas.']]);}
+  };
+  return {id:'bancada',curto:'Bancada',titulo:'Bancada de trabalho',o:'a bancada',d:'da bancada',resumo:'3 paletes · 27 peças · com prateleira',desc:'Tampo simples de 120 × 58 cm, a 90 cm de altura, e uma prateleira em baixo.',tiles:[['3','paletes'],['27','peças'],['6','passos'],['2 dias','de trabalho']],
+    tipo:TIPO,parts:parts,fin:fin,pat:pat,lotes:lotes,pages:pages,cenas:cenas,corpo:corpo,esc:1,escP:.27,inicio:{},tudo:tudo,tacos:'Guarda os 6 melhores das três paletes.',
+    rachou:'Sobram 6 tábuas: 1 longa larga, 3 estreitas e 2 curtas. Guarda as rachadas para as peças F, que são pequenas.'};
+})();
+
+/* ============================================================
+   3E. BANCO DE ENTRADA COM SAPATEIRA (mm; X largura, Y fundo, Z altura; 3 painéis ao alto e 4 prateleiras entre eles)
+   ============================================================ */
+var BCO=(function(){
+  var V=440,W=3*22+2*V,H=440,FD=345,Y0=17.5,Z1=110,Z2=270; /* V: vão; Z1 e Z2: onde assentam as ripas */
+  var vd=[128,148,130],ma=[231,190,130],fin={_:vd,A:ma,B:ma,F:ma};
+  var parts={
+    A:{n:'Assento largo',dim:'990 × 145',q:2,src:'LL',l:990,w:145,uso:'À frente e atrás. Escolhe as mais bonitas.'},
+    B:{n:'Assento estreito',dim:'990 × 100',q:1,src:'LE',l:990,w:100,uso:'A tábua do meio do assento'},
+    C:{n:'Costas',dim:'946 × 145',q:2,src:'LL',l:946,w:145,uso:'Travam o banco e seguram os sapatos'},
+    D:{n:'Painel estreito',dim:'440 × 100',q:6,src:'LE',l:440,w:100,uso:'2 por painel, nas bordas'},
+    E:{n:'Painel largo',dim:'440 × 145',q:3,src:'CU',l:440,w:145,uso:'1 por painel, ao meio'},
+    F:{n:'Ripa da prateleira',dim:'440 × 145',q:8,src:'LL',l:440,w:145,uso:'2 por prateleira. 6 saem de tábuas longas e 2 de curtas.'},
+    G:{n:'Travessa da prateleira',dim:'310 × 100',q:8,src:'LE',l:310,w:100,uso:'2 por prateleira, uma em cada ponta'},
+    H:{n:'Travessa de cima',dim:'310 × 145',q:3,src:'CU',l:310,w:145,uso:'1 por painel: une as tábuas e recebe o assento'}
+  };
+  var pat={
+    A:corteReto('LL','Corta a 990.',[['A',990]]),B:corteReto('LE','Corta a 990. Usa uma A para riscar.',[['B',990]]),C:corteReto('LL','Corta a 946.',[['C',946]]),
+    DDG:corteReto('LE','Duas de 440 e uma de 310. Cabe à justa, com 10 mm para os três cortes: mede cada peça só depois de cortares a anterior.',[['D',440],['D',440],['G',310]]),
+    EH:corteReto('CU','440 para o painel e, a seguir, 310 para a travessa de cima.',[['E',440],['H',310]]),
+    FF:corteReto('LL','Duas ripas da mesma tábua.',[['F',440],['F',440]]),F:corteReto('CU','As duas últimas ripas, uma por tábua.',[['F',440]]),
+    GGG:corteReto('LE','Três travessas da mesma tábua.',[['G',310],['G',310],['G',310]]),GG:corteReto('LE','As duas últimas travessas.',[['G',310],['G',310]])
+  };
+  var lotes=[
+    {tip:['Só cortes direitos','A medida que mais se repete é 440. Corta a primeira com cuidado e usa-a para riscar as outras. Lixa cada peça com grão 80 logo depois de a cortar.'],cuts:[['A',2],['C',2],['B',1],['DDG',3],['EH',3]],out:[['A',2],['C',2],['B',1],['D',6],['G',3],['E',3],['H',3]]},
+    {cuts:[['FF',3],['F',2],['GGG',1],['GG',1]],out:[['F',8],['G',5]],res:'Ficam de reserva 1 longa larga, 2 longas estreitas e 1 curta.'}
+  ];
+  /* sólidos */
+  function painel(x,esq){ /* esq: a travessa de cima fica do lado esquerdo */
+    var y=0,o=[['D',100],['E',145],['D',100]].map(function(e){var s=box(x,x+22,y,y+e[1],0,H,{tag:e[0]});y+=e[1];return s;}),a=esq?x-22:x+22;
+    return {b:o,h:[box(a,a+22,Y0,Y0+310,H-145,H,{tag:'H'})]};
+  }
+  function pn(k){var p=painel([0,22+V,44+2*V][k],k===2);return p.b.concat(p.h);}
+  function prat(d,z,src){var x=d?44+V:22;return {g:[x,x+V-22].map(function(a){return box(a,a+22,Y0,Y0+310,z-100,z,{tag:'G'});}),f:[Y0,Y0+165].map(function(y){return box(x,x+V,y,y+145,z,z+22,{tag:'F',src:src||'LL'});})};}
+  function pt(d,z){var p=prat(d,z,d&&z===Z1?'CU':'LL');return p.g.concat(p.f);}
+  function pts2(d){return pt(d,Z1).concat(pt(d,Z2));}
+  function costas(){return [H-145,Z1].map(function(z){return box(0,W,FD,FD+22,z,z+145,{tag:'C'});});}
+  function assento(){var y=FD+22-390;return [['A',145],['B',100],['A',145]].map(function(e){var s=box(-22,W+22,y,y+e[1],H,H+22,{tag:e[0]});y+=e[1];return s;});}
+  var corpo3=function(){return pn(0).concat(pn(1),pn(2),pts2(0),pts2(1));};
+  var tudo=function(){return corpo3().concat(costas(),assento());};
+  var deita=function(s){return xf(s,function(p){return [p[2],p[1],p[0]];});};
+  var cenas={
+    hero:function(){return {solids:paint(tudo(),'fin'),cam:[28,20],turn:true};},
+    pallet:scPallet,
+    k1:function(){var p=prat(0,Z1);return scene(paint(p.g,'new'),[[paint(p.f,'new'),[0,0,130]]],{cam:[30,28]});},
+    k2:function(){var p=painel(0,0);return scene(paint(p.b.map(deita),'new'),[[paint(p.h.map(deita),'new'),[0,0,130]]],{cam:[30,36]});},
+    k3:function(){return scene(paint(pn(0),'old'),[[paint(pt(0,Z2),'new'),[230,0,0]],[paint(pt(0,Z1),'new'),[230,0,0]]],{cam:[34,24],nobadge:1});},
+    k4:function(){return scene(paint(pn(1),'new'),[[paint(pn(0).concat(pts2(0)),'old'),[-150,0,0]],[paint(pn(2).concat(pts2(1)),'old'),[150,0,0]]],{cam:[28,26],nobadge:1});},
+    k5:function(){var c=costas();return scene(paint(corpo3(),'old'),[[paint(c,'new'),[0,240,0]]],{cam:[148,24]});},
+    k6:function(){return scene(paint(corpo3().concat(costas()),'old'),[[paint(assento(),'new'),[0,0,190]]],{cam:[28,26]});}
+  };
+  var pages=[
+    {id:'prep',g:'Preparar',t:'Antes de começar',s:'Medidas, ferramentas e compras',tipo:'prep'},
+    {id:'desm',g:'Preparar',t:'Desmanchar as paletes',s:'Cada palete dá 11 tábuas e 9 tacos',tipo:'desm'},
+    {id:'pal1',g:'Cortar',t:'Palete 1',s:'11 tábuas, 20 peças',tipo:'cortes',pal:0},
+    {id:'pal2',g:'Cortar',t:'Palete 2',s:'7 tábuas, 13 peças, 4 de reserva',tipo:'cortes',pal:1},
+    {id:'pecas',g:'Conferir',t:'Todas as peças',s:'33 peças, todas com cortes direitos',tipo:'pecas'},
+    {id:'m1',g:'Montar',t:'Prateleiras',s:'2 ripas e 2 travessas cada',tipo:'passo',n:1,sc:'k1',x:4,
+     need:[['G',2],['F',2]],fix:['8 parafusos 4×50 por prateleira','Cola de madeira','Broca de 3 mm'],
+     how:['Põe duas travessas G em pé, apoiadas na borda, com 440 mm de fora a fora.','Pousa duas ripas F em cima, à face das pontas e das faces de fora das travessas. Ficam 20 mm entre elas.','Cola, pré-fura e aparafusa: 2 parafusos em cada ponta de cada ripa, a 11 mm do topo.','Faz quatro iguais.'],
+     tip:'As 4 têm de medir 440 de ponta a ponta. São elas que dão a largura do banco.'},
+    {id:'m2',g:'Montar',t:'Painéis',s:'3 tábuas e 1 travessa cada',tipo:'passo',n:2,sc:'k2',x:3,
+     need:[['D',2],['E',1],['H',1]],fix:['6 parafusos 4×40 por painel','Cola de madeira','Broca de 3 mm'],
+     how:['Deita D, E, D lado a lado, com a face mais bonita para baixo. Juntas dão 345 mm.','Pousa a travessa H atravessada, à face do topo. Sobram 17 mm de cada lado.','Cola e aparafusa: 2 parafusos em cada tábua.','Faz três iguais. O terceiro vai para o meio do banco.'],
+     tip:'Por enquanto só a travessa de cima segura as tábuas. Pega nos painéis com as duas mãos até ao passo 3.'},
+    {id:'m3',g:'Montar',t:'Prateleiras nas laterais',s:'2 prateleiras em cada painel de fora',tipo:'passo',n:3,sc:'k3',x:2,
+     need:[['*Painel',1,'do passo 2'],['*Prateleira',2,'do passo 1']],fix:['12 parafusos 4×40 por lado','Cola de madeira','Broca de 3 mm'],
+     how:['Deita o painel com a travessa H para cima. Risca duas linhas, a 10 e a 170 mm da ponta de baixo.','Põe as prateleiras em pé em cima do painel, com a borda de baixo da travessa G em cada linha e as ripas viradas para o topo.','Centra-as: 17 mm de cada lado, como a travessa H.','Cola e aparafusa a G ao painel: 6 parafusos por prateleira, 2 em cada tábua.','Repete com outro painel.'],
+     tip:'A aparafusadora trabalha dentro do vão, por baixo da outra travessa: tens cerca de 39 cm. Mede a tua com a ponta metida.'},
+    {id:'m4',g:'Montar',t:'Painel do meio',s:'Une as duas metades',tipo:'passo',n:4,sc:'k4',
+     need:[['*Lado com prateleiras',2,'do passo 3'],['*Painel',1,'do passo 2']],fix:['24 parafusos 4×40','Cola de madeira','Broca de 3 mm'],
+     how:['Risca as mesmas linhas, a 10 e a 170 mm, nas duas faces do painel do meio.','Põe tudo de pé num chão plano, com o painel entre as duas metades.','Alinha as travessas pelas linhas, com 17 mm de cada lado. Aperta com grampos.','Aparafusa as G ao painel, de dentro de cada vão: 6 parafusos por travessa.','De um lado para o outro, desencontra os parafusos 2 cm. Se ficarem frente a frente, batem uns nos outros.']},
+    {id:'m5',g:'Montar',t:'Costas',s:'2 tábuas que travam tudo',tipo:'passo',n:5,sc:'k5',
+     need:[['C',2]],fix:['18 parafusos 4×50','Cola de madeira','Broca de 3 mm'],
+     how:['Confirma a esquadria: as duas diagonais, medidas por trás, têm de ser iguais.','Primeira C: à face do topo dos painéis e das laterais.','Segunda C: com a borda de baixo a 110 mm do chão.','3 parafusos em cada painel. Nas pontas, a 11 mm do topo da tábua. Ao meio, a 473 mm.']},
+    {id:'m6',g:'Montar',t:'Assento',s:'3 tábuas por cima',tipo:'passo',n:6,sc:'k6',
+     need:[['A',2],['B',1]],fix:['18 parafusos 4×50','Broca de 3 mm'],
+     how:['Pousa A, B, A bem encostadas. Atrás ficam à face das costas. Dos lados e à frente passam uma espessura de tábua, cerca de 22 mm.','Risca uma linha a 55 mm de cada ponta: é o meio das travessas H.','A travessa do painel do meio fica de um dos lados dele. Vê qual e risca a terceira linha a 22 mm do meio do assento, para esse lado.','2 parafusos por tábua em cada linha. Na tábua da frente, a 60 e a 120 mm da borda da frente. Na de trás, a 60 e a 120 mm da borda de trás.','Enterra bem as cabeças: é onde as pessoas se sentam.']},
+    {id:'vistas',g:'Acabar',t:'Vistas e medidas finais',s:'Frente, lado e cima',tipo:'vistas'},
+    {id:'fim',g:'Acabar',t:'Lixar, testar e fotografar',s:'Pronto para a entrada',tipo:'fim'}
+  ];
+  var corpo={
+    prep:function(){return '<p class="lead">Um banco para a entrada de casa: senta-te a calçar os sapatos e arruma-os em baixo, em quatro prateleiras.</p><figure class="stage">'+turn('hero','O banco terminado.')+'<figcaption>Arrasta para rodar.</figcaption></figure>'+
+      tilesHtml([['99','largura, cm'],['39','fundo, cm'],['46','altura, cm'],['8','pares, cerca de']])+
+      '<h2 class="gh">O que cabe</h2>'+plainRows([['2 pares por prateleira','Cada vão tem 44 cm de largura e 31 de fundo. Com sapatos largos podem caber menos.'],['Sapatos e ténis baixos','Há 14 cm de altura livre em cada prateleira. Botas de cano alto não cabem.']])+
+      '<h2 class="gh">Madeira</h2>'+plainRows([['2 paletes EUR de 1200 × 800','Tábuas de 22 mm. Só com carimbo HT e sem manchas: vai para dentro de casa.','2'],['Usas 18 das 22 tábuas','Sobram 4. Os tacos não são precisos.']])+
+      '<h2 class="gh">Ferramentas</h2>'+plainRows([['Tico-tico','Lâmina de madeira.'],['Aparafusadora','Com broca de 3 mm.'],['Lixadora','Lixa de grão 80, 120 e 180.'],['Martelo e pé de cabra','Para desmanchar as paletes.'],['Fita métrica, esquadro, lápis e 2 grampos','']])+
+      '<h2 class="gh">Compras</h2>'+plainRows([['Parafusos 4×40','Tábua contra tábua. Mais compridos saem do outro lado.','66'],['Parafusos 4×50','Tábua na borda de outra.','68'],['Cola de madeira','','1'],['Tinta de base aquosa','Opcional, para os painéis e as costas.','0,5 L'],['Verniz de base aquosa','Para o assento e as prateleiras.','0,5 L']])+
+      '<div class="tip"><b>Porquê fazer as prateleiras primeiro</b>Depois de montado, não há espaço para aparafusar as ripas por cima. Assim fazes isso à vontade na mesa.</div>';},
+    desm:function(){return bodyDesm();},
+    vistas:function(){return '<p class="lead">Medidas em milímetros, para conferires o que montaste.</p>'+vistasHtml(tudo,[
+      ['Frente',[0,0],[{a:[22,0,0],b:[22+V,0,0],t:V,o:[0,30]},{a:[44+V,0,0],b:[44+2*V,0,0],t:V,o:[0,30]},{a:[-22,0,0],b:[W+22,0,0],t:W+44,o:[0,110]},{a:[W+22,0,0],b:[W+22,0,H+22],t:H+22,o:[30,0]}],3.7],
+      ['Lado',[90,0],[{a:[0,-23,0],b:[0,FD+22,0],t:390,o:[0,30]},{a:[0,FD+22,0],b:[0,FD+22,H+22],t:H+22,o:[30,0]}],2],
+      ['Cima',[0,90],[{a:[-22,-23,0],b:[W+22,-23,0],t:W+44,o:[0,30]},{a:[W+22,-23,0],b:[W+22,FD+22,0],t:390,o:[30,0]}],3.7]],2.5);},
+    fim:function(){return '<p class="lead">Falta testar, deixar o assento macio e proteger.</p><ol class="how"><li>Põe o banco num chão plano. Se abanar, lixa a base do painel que está mais comprido.</li><li>Testa aos poucos: primeiro carrega com as mãos, depois senta-te devagar, ao meio e em cada ponta. Se alguma coisa ranger ou mexer, reforça antes de o usar.</li><li>Lixa com grão 120 e depois 180. Arredonda bem a borda da frente e os cantos do assento, para não prender a roupa.</li><li>Se quiseres duas cores, pinta os painéis e as costas e deixa o assento e as prateleiras em madeira.</li><li>Dá 2 a 3 demãos de verniz no assento e nas prateleiras. Cola feltros por baixo dos painéis para não riscar o chão.</li></ol>'+
+      fotosHtml()+'<h2 class="gh">Para vender</h2>'+plainRows([['Fotografa numa entrada','Com 3 ou 4 pares arrumados e uma almofada em cima.'],['Diz as medidas no anúncio','99 × 39 × 46 cm. Cerca de 8 pares de sapatos baixos.'],['Faz dois de seguida','As peças repetem-se muito: riscas todas com o mesmo molde.']]);}
+  };
+  return {id:'banco',curto:'Banco',titulo:'Banco com sapateira',o:'o banco',d:'do banco',resumo:'2 paletes · 33 peças · cerca de 8 pares',desc:'Banco de entrada com quatro prateleiras para sapatos. 99 cm de largura e 46 de altura.',tiles:[['2','paletes'],['33','peças'],['6','passos'],['1 dia','de trabalho']],
+    tipo:TIPO,parts:parts,fin:fin,pat:pat,lotes:lotes,pages:pages,cenas:cenas,corpo:corpo,esc:1,escP:.3,inicio:{},tudo:tudo,tacos:'Não são precisos neste projeto. Guarda-os para outro.',
+    rachou:'Sobram 4 tábuas: 1 longa larga, 2 estreitas e 1 curta. As peças D, E, F, G e H são pequenas e saem bem de bocados.'};
+})();
+
 /* ---------- lista de projetos; usar(id) põe um deles ativo ---------- */
 var PROJETOS=[
   {id:'casota',curto:'Casota',titulo:'Casota de paletes',o:'a casota',d:'da casota',resumo:'3 paletes · 42 peças · cão de porte médio',desc:'Duas águas, porta em arco e telhado que se tira para limpar. 64 × 80 cm de base, 80 cm de altura.',
    tiles:[['3','paletes'],['42','peças'],['10','passos'],['1 dia','de trabalho']],tipo:TIPO,parts:PARTS,fin:FIN,pat:PAT,lotes:PALETES,pages:PAGES,
    cenas:Object.assign({hero:function(){return scHero(33);},pallet:scPallet},SC),corpo:{prep:function(){return bodyPrep();},desm:function(){return bodyDesm();},fim:function(){return bodyFim();}},esc:1,escP:.3,inicio:{}},
   SUP,
-  CAD
+  CAD,
+  BAN,
+  BCO
 ],P=null,CENAS=null;
 function projeto(id){return PROJETOS.filter(function(p){return p.id===id;})[0];}
 function usar(id){P=projeto(id);TIPO=P.tipo;PARTS=P.parts;FIN=P.fin;PAT=P.pat;PALETES=P.lotes;PAGES=P.pages;CENAS=P.cenas;return P;}
@@ -1132,7 +1359,7 @@ function bodyPrep(){
     '<div class="tip"><b>Paletes diferentes?</b>Mantém os comprimentos. Com tábuas de outra espessura, as peças A e C medem 800 menos duas espessuras, e as travessas B medem a largura da frente menos duas espessuras.</div>';
 }
 function bodyDesm(){
-  var leg=[['LL','Longas largas','1200 × 145. 3 por cima, 1 por baixo.','4'],['LE','Longas estreitas','1200 × 100. 2 por cima, 2 por baixo.','4'],['CU','Curtas','800 × 145. As 3 atravessadas a meio.','3'],['TA','Tacos','145 × 100 × 78. Guarda os 4 melhores.','9']];
+  var leg=[['LL','Longas largas','1200 × 145. 3 por cima, 1 por baixo.','4'],['LE','Longas estreitas','1200 × 100. 2 por cima, 2 por baixo.','4'],['CU','Curtas','800 × 145. As 3 atravessadas a meio.','3'],['TA','Tacos','145 × 100 × 78. '+(P.tacos||'Guarda os 4 melhores.'),'9']];
   return '<p class="lead">Cada palete dá três tipos de tábua. As cores desta página repetem-se nos cortes e nas peças.</p>'+
     '<figure class="stage">'+turn('pallet','Palete EUR desmontada por camadas: tábuas de cima, tábuas curtas, tacos e tábuas de baixo.')+'<figcaption>Uma palete, camada a camada. Arrasta para rodar.</figcaption></figure>'+
     '<h2 class="gh">O que sai de cada palete</h2><div class="grp">'+leg.map(function(l){return '<div class="row plain"><span class="sw" style="background:'+rgb(TIPO[l[0]].c)+'"></span><span class="rt"><b>'+l[1]+'</b><small>'+l[2]+'</small></span><span class="val">'+l[3]+'×</span></div>';}).join('')+'</div>'+
