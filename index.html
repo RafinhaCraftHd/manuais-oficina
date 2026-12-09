@@ -1402,12 +1402,12 @@ function comprasHtml(){
   var l=P.compras,tot=0,falta=[];
   l.forEach(function(c){if(c.p!=null)tot+=c.p*c.q;else falta.push(c.n.toLowerCase());});
   var eur=function(v){return v.toFixed(2).replace('.',',')+' €';};
-  var h='<p class="lead">'+P.compraLead+'</p>'+tilesHtml([[Math.round(tot)+' €','total'+(falta.length?', sem a broca':'')],[l.length,'artigos']]);
+  var h='<p class="lead">'+P.compraLead+'</p>'+tilesHtml([[Math.round(tot)+' €','total'],[l.length,'artigos']]);
   h+='<h2 class="gh">Lista do Leroy Merlin</h2><div class="grp">'+l.map(function(c,i){
     var k='b:'+i,on=!!st.feito[k];
     return '<div class="row buy'+(on?' done':'')+'"><button type="button" class="buy-ck" data-act="tick" data-k="'+k+'" aria-pressed="'+on+'"><span class="fakeck">'+IC.ok+'</span><span class="rt"><b>'+(c.q>1?c.q+'× ':'')+c.n+'</b><small><span class="pr">'+(c.p==null?'cerca de '+c.est+' €':eur(c.p*c.q)+(c.q>1?' ('+c.q+' × '+eur(c.p)+')':''))+'</span>'+c.d+(c.ref?' Ref. '+c.ref:'')+'</small></span></button>'+(c.url?'<a class="lk" href="'+c.url+'" target="_blank" rel="noopener" aria-label="Ver '+c.n+' no site">'+IC.chev+'</a>':'<span class="lk"></span>')+'</div>';
   }).join('')+'<div class="row plain tot"><span class="rt"><b>Total</b>'+(falta.length?'<small>Mais '+falta.join(' e ')+'.</small>':'')+'</span><span class="val">'+eur(tot)+'</span></div></div>';
-  h+='<p class="note">Preços vistos no site a '+PRECOS+'. Mudam com o tempo: confirma antes de ires. Toca num artigo para o riscar quando estiver no carrinho.</p>';
+  h+='<p class="note">Preços confirmados no site a '+PRECOS+'. Mudam com o tempo. Toca num artigo para o riscar quando estiver no carrinho.</p><div class="tip"><b>Vais fazer os dois móveis?</b>As dobradiças, a broca, a cola, a pasta e o verniz chegam para os dois: compra-os uma vez.</div>';
   return h+(P.compraFim||'');
 }
 
@@ -1513,20 +1513,20 @@ var CAB=(function(){
   var LM='https://www.leroymerlin.pt/produtos/';
   var compras=[
     {n:'Painel de pinho 2000 × 300 × 18',d:'Pinho Eliotis. Escolhe o mais direito.',ref:'14944083',url:LM+'painel-de-madeira-macica-pinho-eliotis-2000x300x18mm-14944083.html',p:16.89,q:1},
-    {n:'Painel de pinho 800 × 300 × 18',d:'O mesmo pinho do painel grande.',ref:'81958226',url:LM+'painel-de-madeira-macica-pinho-eliotis-800x300x18mm-81958226.html',p:5.69,q:1},
-    {n:'Ripa de pinho aplainada 10 × 40',d:'2,5 m. Usas uma, a outra é de reserva.',ref:'89850552',url:LM+'ripa-de-madeira-pinho-aplainada-10x40mm-2-50m-89850552.html',p:3.45,q:2},
+    {n:'Painel de pinho 800 × 300 × 18',d:'O mesmo pinho do painel grande.',ref:'81958226',url:LM+'painel-de-madeira-macica-pinho-eliotis-800x300x18mm-81958226.html',p:5.79,q:1},
+    {n:'Ripa de pinho aplainada 10 × 40',d:'2,5 m. Usas uma, a outra é de reserva.',ref:'89850552',url:LM+'ripa-de-madeira-pinho-aplainada-10x40mm-2-50m-89850552.html',p:3.55,q:2},
     {n:'Contraplacado 1200 × 600 × 5',d:'Para as costas. Sobra mais de metade.',ref:'11034254',url:LM+'placa-de-contraplacado-1200x600x5mm-11034254.html',p:9.99,q:1},
     {n:'Pés Spaceo Kub, 21 cm, natural',d:'Caixa de 4, cónicos e inclinados, com placa.',ref:'82020863',url:LM+'pack-4-pes-para-estante-spaceo-kub-21cm-natural-82020863.html',p:20.99,q:1},
-    {n:'Dobradiças de copo de 35 mm',d:'Lote de 2. Confirma na caixa que são para porta sobreposta, com as bases.',ref:'16644593',url:'https://www.leroymerlin.pt/Produtos/Ferragens/Ferragens-para-moveis/Dobradicas-de-movel/WPR_REF_16644593',p:4.39,q:1},
+    {n:'Dobradiças retas de copo de 35 mm',d:'Lote de 6, com as bases. Retas são as de porta sobreposta. Chega para a mesa e para o aparador.',ref:'81880310',url:LM+'lote-de-dobradica-6-un-invisiveis-retas-35mm-81880310.html',p:12.99,q:1},
     {n:'Puxador redondo de faia, 30 mm',d:'Inspire Dune.',ref:'89675099',url:LM+'puxador-para-movel-redondo-madeira-30-mm-inspire-dune-beech-89675099.html',p:1.39,q:1},
     {n:'Parafusos 4 × 50',d:'Saco de 8. Precisas de 18.',ref:'82239354',url:LM+'8-parafusos-de-rosca-dupla-standers-madeira-metal-zincado-4x50-82239354.html',p:3.39,q:3},
     {n:'Cola branca para madeira, 250 g',d:'UHU Express, para interior.',ref:'82010103',url:LM+'cola-branca-para-madeira-uhu-express-250gr-82010103.html',p:5.15,q:1},
     {n:'Pasta para madeira, pinho',d:'Axton, 250 g. Tapa as cabeças dos parafusos.',ref:'18727191',url:LM+'pasta-para-madeira-axton-250gr-pinho-18727191.html',p:7.19,q:1},
     {n:'Verniz aquoso mate incolor, 0,75 L',d:'Para móveis. Chega para duas mesas.',ref:'16700110',url:LM+'verniz-aquoso-para-madeira-mate-incolor-0-75l-16700110.html',p:7.99,q:1},
-    {n:'Broca Forstner de 35 mm',d:'Não a encontrei no site: pede na secção de ferramentas. Serve para sempre.',ref:'',url:'',p:null,est:20,q:1}
+    {n:'Broca Forstner de 35 mm',d:'Vendida no site do Leroy por outra loja, só online: encomenda-a uns dias antes. Serve para sempre.',ref:'77278255',url:LM+'broca-forstner-carbure-35-mm-festa-77278255.html',p:11.95,q:1}
   ];
-  return {id:'cabeceira',curto:'Mesinha',titulo:'Mesa de cabeceira',o:'a mesa',d:'da mesa de cabeceira',origem:'compra',resumo:'Madeira comprada · cerca de 97 € · com porta',desc:'Pinho maciço, porta de ripas com dobradiças de copo, nicho aberto e pés inclinados. 42 × 33 × 66 cm.',
-    tiles:[['97 €','compras'],['15','peças'],['6','passos'],['1 dia','de trabalho']],compras:compras,
+  return {id:'cabeceira',curto:'Mesinha',titulo:'Mesa de cabeceira',o:'a mesa',d:'da mesa de cabeceira',origem:'compra',resumo:'Madeira comprada · cerca de 118 € · com porta',desc:'Pinho maciço, porta de ripas com dobradiças de copo, nicho aberto e pés inclinados. 42 × 33 × 66 cm.',
+    tiles:[['118 €','compras'],['15','peças'],['6','passos'],['1 dia','de trabalho']],compras:compras,
     compraLead:'O primeiro passo é ir ao Leroy Merlin. Leva esta lista: tem tudo o que precisas, até à cola e ao verniz.',
     compraFim:'<div class="tip"><b>Pede os cortes na loja</b>Leva também a página Painéis: tem os cortes por ordem. Os painéis cortados cabem melhor no carro.</div>',
     tipo:tipo,parts:parts,fin:fin,pat:pat,lotes:lotes,pages:pages,cenas:cenas,corpo:corpo,esc:1200/2500,escP:.22,inicio:{},tudo:tudo};
@@ -1655,23 +1655,23 @@ var APA=(function(){
   };
   var LM='https://www.leroymerlin.pt/produtos/';
   var compras=[
-    {n:'Painel de pinho 2400 × 400 × 18',d:'Pede os cortes no balcão.',ref:'11551680',url:LM+'painel-de-madeira-macica-pinho-com-no-2400x400x18mm-redondo-11551680.html',p:25.89,q:2},
-    {n:'Painel de pinho 2000 × 600 × 18',d:'Para as duas portas.',ref:'15531173',url:LM+'painel-de-madeira-macica-pinho-com-nos-2000x600x18-mm-15531173.html',p:22.89,q:1},
-    {n:'Painel de pinho 800 × 300 × 18',d:'Uma prateleira cada.',ref:'81958226',url:LM+'painel-de-madeira-macica-pinho-eliotis-800x300x18mm-81958226.html',p:5.69,q:2},
-    {n:'Ripa de pinho aplainada 10 × 40',d:'2,5 m. Usas 22 bocados de 600.',ref:'89850552',url:LM+'ripa-de-madeira-pinho-aplainada-10x40mm-2-50m-89850552.html',p:3.45,q:6},
+    {n:'Painel de pinho 2400 × 400 × 18',d:'Pede os cortes no balcão.',ref:'11551680',url:LM+'painel-de-madeira-macica-pinho-com-no-2400x400x18mm-redondo-11551680.html',p:27.99,q:2},
+    {n:'Painel de pinho 2000 × 600 × 18',d:'Para as duas portas.',ref:'15531173',url:LM+'painel-de-madeira-macica-pinho-com-nos-2000x600x18-mm-15531173.html',p:22.29,q:1},
+    {n:'Painel de pinho 800 × 300 × 18',d:'Uma prateleira cada.',ref:'81958226',url:LM+'painel-de-madeira-macica-pinho-eliotis-800x300x18mm-81958226.html',p:5.79,q:2},
+    {n:'Ripa de pinho aplainada 10 × 40',d:'2,5 m. Usas 22 bocados de 600.',ref:'89850552',url:LM+'ripa-de-madeira-pinho-aplainada-10x40mm-2-50m-89850552.html',p:3.55,q:6},
     {n:'Contraplacado 1200 × 600 × 5',d:'Para as costas, inteiro.',ref:'11034254',url:LM+'placa-de-contraplacado-1200x600x5mm-11034254.html',p:9.99,q:1},
     {n:'Pés Spaceo Kub, 21 cm, natural',d:'Caixa de 4, cónicos e inclinados, com placa.',ref:'82020863',url:LM+'pack-4-pes-para-estante-spaceo-kub-21cm-natural-82020863.html',p:20.99,q:1},
-    {n:'Dobradiças de copo de 35 mm',d:'Lote de 2. Confirma na caixa que são para porta sobreposta, com as bases.',ref:'16644593',url:'https://www.leroymerlin.pt/Produtos/Ferragens/Ferragens-para-moveis/Dobradicas-de-movel/WPR_REF_16644593',p:4.39,q:2},
+    {n:'Dobradiças retas de copo de 35 mm',d:'Lote de 6, com as bases. Retas são as de porta sobreposta. Chega para a mesa e para o aparador.',ref:'81880310',url:LM+'lote-de-dobradica-6-un-invisiveis-retas-35mm-81880310.html',p:12.99,q:1},
     {n:'Puxador redondo de faia, 30 mm',d:'Inspire Dune.',ref:'89675099',url:LM+'puxador-para-movel-redondo-madeira-30-mm-inspire-dune-beech-89675099.html',p:1.39,q:2},
-    {n:'Suportes de prateleira de 5 mm',d:'Saco de 8, metálicos.',ref:'14721896',url:LM+'8-suportes-prateleira-10-casquilhos-metalicos-14721896.html',p:2.69,q:1},
+    {n:'Suportes de prateleira de 5 mm',d:'Saco de 16, transparentes. Usas 8.',ref:'14721910',url:LM+'16-suportes-prateleira-para-vidro-d5mm-transparente-14721910.html',p:2.55,q:1},
     {n:'Parafusos 4 × 50',d:'Saco de 8. Precisas de 18.',ref:'82239354',url:LM+'8-parafusos-de-rosca-dupla-standers-madeira-metal-zincado-4x50-82239354.html',p:3.39,q:3},
     {n:'Cola branca para madeira, 250 g',d:'UHU Express, para interior.',ref:'82010103',url:LM+'cola-branca-para-madeira-uhu-express-250gr-82010103.html',p:5.15,q:1},
     {n:'Pasta para madeira, pinho',d:'Axton, 250 g. Tapa as cabeças dos parafusos.',ref:'18727191',url:LM+'pasta-para-madeira-axton-250gr-pinho-18727191.html',p:7.19,q:1},
     {n:'Verniz aquoso mate incolor, 0,75 L',d:'Para móveis.',ref:'16700110',url:LM+'verniz-aquoso-para-madeira-mate-incolor-0-75l-16700110.html',p:7.99,q:1},
-    {n:'Broca Forstner de 35 mm',d:'Não a encontrei no site: pede na secção de ferramentas. Se já a compraste para a mesa de cabeceira, não precisas.',ref:'',url:'',p:null,est:20,q:1}
+    {n:'Broca Forstner de 35 mm',d:'Vendida no site do Leroy por outra loja, só online: encomenda-a uns dias antes. Se já a tens da mesa de cabeceira, não precisas.',ref:'77278255',url:LM+'broca-forstner-carbure-35-mm-festa-77278255.html',p:11.95,q:1}
   ];
-  return {id:'aparador',curto:'Aparador',titulo:'Aparador de ripas',o:'o aparador',d:'do aparador',origem:'compra',resumo:'Madeira comprada · cerca de 182 € · 2 portas',desc:'Pinho maciço, duas portas de ripas, prateleiras reguláveis e pés inclinados. 120 × 43 × 81 cm.',
-    tiles:[['182 €','compras'],['32','peças'],['9','passos'],['2 dias','de trabalho']],compras:compras,
+  return {id:'aparador',curto:'Aparador',titulo:'Aparador de ripas',o:'o aparador',d:'do aparador',origem:'compra',resumo:'Madeira comprada · cerca de 203 € · 2 portas',desc:'Pinho maciço, duas portas de ripas, prateleiras reguláveis e pés inclinados. 120 × 43 × 81 cm.',
+    tiles:[['203 €','compras'],['32','peças'],['9','passos'],['2 dias','de trabalho']],compras:compras,
     compraLead:'O primeiro passo é ir ao Leroy Merlin. Leva esta lista: tem tudo o que precisas, até à cola e ao verniz.',
     compraFim:'<div class="tip"><b>Pede os cortes na loja</b>Leva também a página Painéis: tem os 9 cortes por ordem. Inteiros, os painéis de 2,4 m não cabem num carro.</div>',
     tipo:tipo,parts:parts,fin:fin,pat:pat,lotes:lotes,pages:pages,cenas:cenas,corpo:corpo,esc:1200/2500,escP:.2,inicio:{},tudo:tudo};
@@ -2047,7 +2047,7 @@ window.addEventListener('appinstalled',function(){instEv=null;render(true);});
 render(false);
 abrirFotos();
 /* aviso de projeto ou versão nova. prepara-site.sh troca 'local' pela versão e escreve versao.json */
-var VERSAO='f7ed45e235aa',avFn=null,avFora='',avT=0,VISTOS='oficina.vistos';
+var VERSAO='a91e08b50de3',avFn=null,avFora='',avT=0,VISTOS='oficina.vistos';
 function avisar(t,s,fn,fechar){
   var a=document.getElementById('aviso');avFn={ir:fn,fechar:fechar};
   a.innerHTML='<button class="av-go" type="button"><img src="icone/icon-180.png" alt=""><span><b></b><small></small></span></button><button class="av-x" type="button" aria-label="Fechar aviso"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>';
